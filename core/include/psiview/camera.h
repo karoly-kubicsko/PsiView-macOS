@@ -46,6 +46,7 @@ public:
     void go_to(const ViewState& goal, double seconds = 0.45);
     // Moves the camera to the time `now` (s); true while it is in motion.
     bool advance(double now);
+    void finish() { if (travelling_) state = goal_; stop(); }   // at once at the goal
     bool moving() const { return travelling_ || spin_speed_ != 0; }
 
     // The state that shows every point (with its radius) for a view with these axes.

@@ -85,6 +85,9 @@ int pv_surface_triangles(const pv_surface* s);
 /* The painted values: least and largest. */
 void pv_surface_range(const pv_surface* s, double* low, double* high);
 bool pv_surface_cut(const pv_surface* s);
+/* What a surface of the field f shows, in words: kind, a and b are those of the field in the interface (a potential is
+ * painted on the surface of the density f); `s` may be NULL. */
+char* pv_surface_note(const pv_field* f, int kind, int a, int b, double level, const pv_surface* s);
 
 /* The values of a field on a plane of `size` x `size` points: choice 0 ... 2 (principal planes), 3 (three picked atoms). */
 pv_slice* pv_slice_create(const pv_field* f, const pv_viewer* v, int choice, double offset, int size, pv_task* task, char** error);
@@ -93,6 +96,8 @@ void pv_slice_plane(const pv_viewer* v, int choice, double offset, double plane[
 pv_slice* pv_slice_compute(const pv_field* f, const double plane[10], int size, pv_task* task, char** error);
 void pv_slice_free(pv_slice* s);
 double pv_slice_largest(const pv_slice* s);
+/* Why there is no contour line in it ("": there are some). */
+char* pv_slice_note(const pv_slice* s, double level);
 
 /* A field as a Gaussian cube file. */
 char* pv_field_cube(const pv_document* d, const pv_field* f, int max_points, const char* title, int orbital, pv_task* task);

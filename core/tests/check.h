@@ -84,8 +84,9 @@ inline std::string load(const std::string& path) {
     static const check::Register register_##name(#name, name);    \
     static void name()
 
-#define TEST_MAIN                                                                                                         \
-    int main() {                                                                                                          \
+#define TEST_MAIN TEST_MAIN_NAMED(main)
+#define TEST_MAIN_NAMED(function)                                                                                         \
+    int function() {                                                                                                        \
         for (const auto& c : check::cases()) {                                                                            \
             const int before = check::failures();                                                                         \
             try {                                                                                                         \

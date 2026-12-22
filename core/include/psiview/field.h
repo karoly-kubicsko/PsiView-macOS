@@ -28,6 +28,8 @@ public:
 
     // Drawn as +c and -c?
     bool is_signed = true;
+    // Smooth away from the nuclei and slow to compute: painted onto a surface by interpolation.
+    bool slow = false;
     // What the isosurfaces enclose: the integral over all space of f² (an orbital: 1), or of |f| for a
     // density (the number of electrons); 0 if unknown.
     enum class Measure { square, linear };

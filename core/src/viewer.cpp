@@ -301,27 +301,22 @@ SlicePlane Viewer::slice_plane(int choice, double offset) const {
 std::string Viewer::plane_name(int choice) const {
     if (!doc_) return {};
     if (choice == 3) {
-        if (selection_.size() < 3) return "Through three picked atoms";
+        if (selection_.size() < 3) return "Three picked atoms";
         return "Through " + doc_->atom_name(idx(selection_[0])) + ", " + doc_->atom_name(idx(selection_[1])) + ", " + doc_->atom_name(idx(selection_[2]));
     }
-    static const char* const axes[] = {"axes 1–2", "axes 1–3", "axes 2–3"};
     if (doc_->positions.size() < 2) {
         static const char* const single[] = {"xy plane", "xz plane", "yz plane"};
         return single[choice];
     }
+    static const char* const names[] = {"Principal axes 1, 2", "Principal axes 1, 3", "Principal axes 2, 3"};
     const SlicePlane s = slice_plane(choice, 0);
-    std::string names;
     std::size_t in = 0, atoms = 0;
     for (std::size_t i = 0; i < doc_->positions.size(); ++i) {
         if (doc_->atoms[i].Z == 0) continue;
         ++atoms;
-        if (std::fabs(dot(doc_->positions[i] - s.centre, s.normal())) > 0.05) continue;
-        ++in;
-        if (in <= 4) names += (names.empty() ? "" : ", ") + doc_->atom_name(i);
+        if (std::fabs(dot(doc_->positions[i] - s.centre, s.normal())) < 0.05) ++in;
     }
-    if (in == atoms && atoms > 2 && choice == 0) return "Molecular plane";
-    if (in == 0) return std::string("Principal ") + axes[choice];
-    return "Plane of " + names + (in > 4 ? ", …" : "") + " (" + axes[choice] + ")";
+    return choice == 0 && in == atoms && atoms > 2 ? "Molecular plane" : names[choice];
 }
 
 void Viewer::face_slice() {
@@ -388,10 +383,19 @@ ViewState Viewer::starting_view() const {
                 a.push_back(doc_->atoms[i]);
             }
         o = standard_orientation(p, a);
-        const bool orbitals = !doc_->orbitals.empty() || !doc_->volumes.empty();
-        if (orbitals && mode_ < 0 && sequence_ < 0) {
+        const Orientation q = principal_axes(p);
+        bool tilted = (!doc_->orbitals.empty() || !doc_->volumes.empty()) && mode_ < 0 && sequence_ < 0;
+        if (mode_ >= 0 && q.planar) {
+            // a mode that leaves the plane of the molecule
+            double off = 0, all = 0;
+            for (const Vec3& d : doc_->vibrations.modes[idx(mode_)].displacement) {
+                off += dot(d, q.toward) * dot(d, q.toward);
+                all += length2(d);
+            }
+            tilted = off > 0.3 * all;
+        }
+        if (tilted) {
             // as ΨLab's orbital viewer: a planar molecule from 30° above its plane, so that what is above and below shows
-            const Orientation q = principal_axes(p);
             const double t = 30 * kPi / 180;
             if (p.size() < 2) {   // an atom, with z up
                 o.toward = normalized({1, -1.3, 0.6});
@@ -913,9 +917,9 @@ std::vector<pv_label> Viewer::labels() const {
                 if (!has(a.charge)) continue;
                 text = (a.charge > 0 ? "+" : "") + pretty(a.charge, 2);
             }
-            // far atoms have smaller labels
-            const double near = camera_.perspective ? clamp(camera_.state.distance / std::max(-front.z, 1.0), 0.6, 1.5) : 1;
-            pv_label* l = add(shown_[i], text, style_.labels == LabelKind::charges ? PV_LABEL_PLATE : PV_LABEL_ATOM, 12.5 * near, element_colour(a.Z), 1);
+            // as large as the atom allows
+            const double points = size[k] / camera_.scale(view_) * (camera_.perspective ? camera_.state.distance / std::max(-centre[k].z, 1.0) : 1);
+            pv_label* l = add(shown_[i], text, style_.labels == LabelKind::charges ? PV_LABEL_PLATE : PV_LABEL_ATOM, clamp(0.66 * points, 9.5, 22), element_colour(a.Z), 1);
             if (l && style_.labels == LabelKind::numbered) set_text(l->subscript, sizeof l->subscript, std::to_string(i + 1));
         }
     }

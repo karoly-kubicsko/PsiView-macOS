@@ -151,4 +151,27 @@ double SampledField::default_level() const {
     return 0.05;
 }
 
+std::string surface_note(const SampledField& drawn, const FieldChoice& shown, double level, const Surface* surface) {
+    const Document& d = *drawn.document;
+    std::string s = field_title(d, shown);
+    if (shown.kind == FieldKind::orbital) {
+        const OrbitalSet& set = d.orbitals.sets.at(idx(shown.a));
+        const Orbital& o = set.orbitals.at(idx(shown.b));
+        if (has(o.energy)) s += ", ε = " + pretty(o.energy, 5) + " Eₕ";
+        if (set.natural) s += ", occupation " + pretty(o.occupation, 5);
+    }
+    s += ".";
+    const double share = drawn.survey.enclosed(level);
+    if (surface && surface->positive.empty() && surface->negative.empty()) {
+        s += " Nothing reaches this isovalue; the largest value is " + format("%.3g", drawn.survey.largest()) + ".";
+    } else if (has(share)) {
+        std::string whole = drawn.field->measure == Field::Measure::square ? "its density" : "the electrons";
+        if (drawn.choice.kind == FieldKind::spin) whole = "the spin density";
+        if (drawn.choice.kind == FieldKind::volume && drawn.field->measure == Field::Measure::linear) whole = "the values in the file";
+        s += " The surface encloses " + pretty(100 * share, share > 0.99 ? 1 : 0) + " % of " + whole + ".";
+    }
+    if (surface && surface->cut) s += " It is open where the volume in the file ends.";
+    return s;
+}
+
 }  // namespace psiview

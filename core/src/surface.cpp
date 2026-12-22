@@ -1,8 +1,11 @@
 #include "psiview/surface.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <limits>
 #include <numeric>
+#include <unordered_map>
 
 namespace psiview {
 
@@ -355,11 +358,156 @@ Surface compute_surface(const Field& field, const Survey& survey, const SurfaceO
     return out;
 }
 
-void paint_mesh(Mesh& mesh, const Field& paint, const Task* task) {
-    mesh.values.assign(mesh.vertex_count(), 0.0f);
-    parallel_for(mesh.vertex_count(), 128, [&](std::size_t b, std::size_t e) {
+namespace {
+
+constexpr int kTerms = 14;
+
+// Solves the symmetric system A x = b (Cholesky); the solution takes the place of b.
+bool solve(double A[kTerms][kTerms], double b[kTerms]) {
+    constexpr int n = kTerms;
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j <= i; ++j) {
+            double s = A[i][j];
+            for (int k = 0; k < j; ++k) s -= A[i][k] * A[j][k];
+            if (i != j) {
+                A[i][j] = s / A[j][j];
+            } else {
+                if (!(s > 0)) return false;
+                A[i][i] = std::sqrt(s);
+            }
+        }
+        double s = b[i];
+        for (int k = 0; k < i; ++k) s -= A[i][k] * b[k];
+        b[i] = s / A[i][i];
+    }
+    for (int i = n - 1; i >= 0; --i) {
+        for (int k = i + 1; k < n; ++k) b[i] -= A[k][i] * b[k];
+        b[i] /= A[i][i];
+    }
+    return std::isfinite(b[0]);
+}
+
+// The values of a smooth field at all vertices from those at a few of them, about `h` apart: around every vertex a
+// polynomial (cubic in the plane of the surface, quadratic across it) is fitted to the nearest known values (moving least
+// squares). Where it does not go through them, as in deep creases, the value is computed. `exact` keeps what is computed
+// (NaN: not yet). False if there is little to gain, or if a sample of vertices misses the exact values: by more than half
+// the tolerance on the average, or one of them by 2.5 times as much.
+bool paint_from_few(Mesh& mesh, const Field& paint, double h, double tolerance, std::vector<float>& exact, const Task* task) {
+    const std::size_t n = mesh.vertex_count();
+    Box box;
+    for (std::size_t i = 0; i < n; ++i) box.add(vertex(mesh.positions, i));
+    const Vec3 size = box.size();
+    const std::array<std::int64_t, 3> cells{static_cast<std::int64_t>(size.x / h) + 1, static_cast<std::int64_t>(size.y / h) + 1, static_cast<std::int64_t>(size.z / h) + 1};
+    const auto cell = [&](const Vec3& p) {
+        return std::array<std::int64_t, 3>{std::min(cells[0] - 1, static_cast<std::int64_t>((p.x - box.lo.x) / h)), std::min(cells[1] - 1, static_cast<std::int64_t>((p.y - box.lo.y) / h)),
+                                           std::min(cells[2] - 1, static_cast<std::int64_t>((p.z - box.lo.z) / h))};
+    };
+    const auto key = [&](std::int64_t x, std::int64_t y, std::int64_t z) { return (x * cells[1] + y) * cells[2] + z; };
+    // the vertex nearest to the middle of every cell the surface passes
+    std::unordered_map<std::int64_t, std::pair<std::uint32_t, double>> known;
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec3 p = vertex(mesh.positions, i);
+        const auto c = cell(p);
+        const Vec3 middle = box.lo + Vec3{static_cast<double>(c[0]) + 0.5, static_cast<double>(c[1]) + 0.5, static_cast<double>(c[2]) + 0.5} * h;
+        const double d = length2(p - middle);
+        const auto [it, fresh] = known.try_emplace(key(c[0], c[1], c[2]), static_cast<std::uint32_t>(i), d);
+        if (!fresh && d < it->second.second) it->second = {static_cast<std::uint32_t>(i), d};
+    }
+    if (known.size() * 3 > n) return false;
+    std::vector<std::uint32_t> few;
+    for (const auto& [k, v] : known) few.push_back(v.first);
+    std::sort(few.begin(), few.end());
+    const auto compute = [&](std::size_t i) {
+        if (std::isnan(exact[i])) exact[i] = static_cast<float>(paint.value(vertex(mesh.positions, i)));
+        return exact[i];
+    };
+    parallel_for(few.size(), 32, [&](std::size_t b, std::size_t e) {
         check(task);
-        for (std::size_t i = b; i < e; ++i) mesh.values[i] = static_cast<float>(paint.value(vertex(mesh.positions, i)));
+        for (std::size_t i = b; i < e; ++i) compute(few[i]);
+    });
+    const double reach = 2.4;   // of the fit, in units of h
+    parallel_for(n, 512, [&](std::size_t b, std::size_t e) {
+        check(task);
+        for (std::size_t i = b; i < e; ++i) {
+            if (!std::isnan(exact[i])) {
+                mesh.values[i] = exact[i];
+                continue;
+            }
+            const Vec3 p = vertex(mesh.positions, i), w = normalized(vertex(mesh.normals, i));
+            const Vec3 u = normalized(cross(std::fabs(w.x) < 0.8 ? Vec3{1, 0, 0} : Vec3{0, 1, 0}, w)), v = cross(w, u);
+            const auto c = cell(p);
+            double A[kTerms][kTerms] = {}, x[kTerms] = {};
+            double rows[125][kTerms], weights[125], values[125];
+            int count = 0;
+            for (std::int64_t cx = std::max<std::int64_t>(0, c[0] - 2); cx <= std::min(cells[0] - 1, c[0] + 2); ++cx)
+                for (std::int64_t cy = std::max<std::int64_t>(0, c[1] - 2); cy <= std::min(cells[1] - 1, c[1] + 2); ++cy)
+                    for (std::int64_t cz = std::max<std::int64_t>(0, c[2] - 2); cz <= std::min(cells[2] - 1, c[2] + 2); ++cz) {
+                        const auto it = known.find(key(cx, cy, cz));
+                        if (it == known.end()) continue;
+                        const std::size_t k = it->second.first;
+                        const Vec3 d = (vertex(mesh.positions, k) - p) / h;
+                        const double r = length(d);
+                        if (r >= reach || dot(vertex(mesh.normals, k), w) < 0.2) continue;   // not from another side of the surface
+                        const double weight = std::exp(-0.9 * r * r) * (1 - r / reach);
+                        const double q = dot(d, u), s = dot(d, v), t = dot(d, w);
+                        const double terms[kTerms] = {1, q, s, t, q * q, q * s, s * s, q * t, s * t, t * t, q * q * q, q * q * s, q * s * s, s * s * s};
+                        for (int a = 0; a < kTerms; ++a) {
+                            rows[count][a] = terms[a];
+                            for (int g = 0; g <= a; ++g) A[a][g] += weight * terms[a] * terms[g];
+                            x[a] += weight * terms[a] * static_cast<double>(exact[k]);
+                        }
+                        weights[count] = weight;
+                        values[count] = static_cast<double>(exact[k]);
+                        ++count;
+                    }
+            // flat pieces say nothing about the direction across the surface: a small penalty keeps the system regular
+            const double whole = A[0][0];
+            for (int a = 1; a < kTerms; ++a) A[a][a] += 1e-7 * whole;
+            bool smooth = count >= kTerms + 3 && solve(A, x);
+            if (smooth) {
+                double miss = 0;
+                for (int k = 0; k < count; ++k) {
+                    double e = -values[k];
+                    for (int a = 0; a < kTerms; ++a) e += rows[k][a] * x[a];
+                    miss += weights[k] * e * e;
+                }
+                smooth = miss < 0.04 * tolerance * tolerance * whole;
+            }
+            mesh.values[i] = smooth ? static_cast<float>(x[0]) : compute(i);
+        }
+    });
+    // is it good enough?
+    constexpr std::size_t kSample = 240;
+    std::array<double, kSample> miss{};
+    parallel_for(kSample, 8, [&](std::size_t b, std::size_t e) {
+        check(task);
+        for (std::size_t k = b; k < e; ++k) {
+            const std::size_t i = k * n / kSample;
+            miss[k] = static_cast<double>(mesh.values[i]) - static_cast<double>(compute(i));
+        }
+    });
+    double worst = 0, sum = 0;
+    for (double m : miss) {
+        worst = std::max(worst, std::fabs(m));
+        sum += m * m;
+    }
+    return worst < 2.5 * tolerance && std::sqrt(sum / kSample) < 0.5 * tolerance;
+}
+
+}  // namespace
+
+void paint_mesh(Mesh& mesh, const Field& paint, const Task* task, double tolerance) {
+    const std::size_t n = mesh.vertex_count();
+    mesh.values.assign(n, 0.0f);
+    std::vector<float> exact;
+    if (paint.slow && tolerance > 0 && n > 2000) {
+        exact.assign(n, std::numeric_limits<float>::quiet_NaN());
+        for (const double h : {0.8, 0.5})
+            if (paint_from_few(mesh, paint, h, tolerance, exact, task)) return;
+    }
+    parallel_for(n, 128, [&](std::size_t b, std::size_t e) {
+        check(task);
+        for (std::size_t i = b; i < e; ++i) mesh.values[i] = !exact.empty() && !std::isnan(exact[i]) ? exact[i] : static_cast<float>(paint.value(vertex(mesh.positions, i)));
     });
 }
 

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "psiview/elements.h"
@@ -41,6 +42,8 @@ struct Image {
 };
 
 Image draw_slice(const Slice& slice, const SliceStyle& style);
+// Why a slice is empty, as text for the user; "" if there are contour lines in it.
+std::string slice_note(const Slice& slice, double level);
 
 // A colour scale for values painted onto a surface: red (negative) over white to blue (positive), as is usual for
 // electrostatic potentials; t from -1 to 1.

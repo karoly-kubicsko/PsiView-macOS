@@ -145,6 +145,21 @@ TEST(painted_density) {
     }
     CHECK(top < -0.02);
     CHECK(bottom > 0.02);
+    // most values are interpolated: close to the exact ones
+    const std::vector<float> quick = x.positive.values;
+    paint_mesh(x.positive, *make_field(*d, {FieldKind::potential, -1, 0}), nullptr, 0);
+    double worst = 0, sum = 0;
+    for (std::size_t i = 0; i < quick.size(); ++i) {
+        const double e = std::fabs(static_cast<double>(quick[i]) - static_cast<double>(x.positive.values[i]));
+        worst = std::max(worst, e);
+        sum += e * e;
+    }
+    CHECK_NEAR(worst, 0, 1.25e-3);
+    CHECK_NEAR(std::sqrt(sum / static_cast<double>(quick.size())), 0, 1.5e-4);
+    CHECK(quick != x.positive.values);
+    // the note names what is shown and what encloses it
+    const std::string note = surface_note(rho, {FieldKind::potential, -1, 0}, 0.002, &x);
+    CHECK(note.find("Electrostatic potential. The surface encloses 9") == 0 && note.find("% of the electrons.") != std::string::npos);
 }
 
 TEST(volumes_and_their_ends) {
@@ -158,7 +173,12 @@ TEST(volumes_and_their_ends) {
     const Surface y = compute_surface(*e.field, e.survey, {0.05, 300000, true});
     CHECK_NEAR(mesh_volume(x.positive) / mesh_volume(y.positive), 1, 0.02);
     // a level that reaches the end of the grid is said to be cut
-    CHECK(compute_surface(*f.field, f.survey, {1e-6, 0, true}).cut);
+    const Surface z = compute_surface(*f.field, f.survey, {1e-6, 0, true});
+    CHECK(z.cut);
+    CHECK(surface_note(f, f.choice, 1e-6, &z).find("open where the volume in the file ends") != std::string::npos);
+    CHECK_EQ(surface_note(e, e.choice, 1e3, nullptr).find("Orbital 5 (HOMO), ε = −0."), 0u);
+    const Surface nothing;
+    CHECK(surface_note(e, e.choice, 1e3, &nothing).find("Nothing reaches this isovalue") != std::string::npos);
 }
 
 TEST(nothing_to_show) {
@@ -201,6 +221,35 @@ TEST(slices) {
     const auto px = [&](int x, int y) { return &im.rgba[static_cast<std::size_t>(4 * (y * 201 + x))]; };
     CHECK(px(103, 84)[2] > px(103, 84)[0]);
     CHECK(px(103, 116)[0] > px(103, 116)[2]);
+    CHECK_EQ(slice_note(s, 0.05), "");
+    CHECK(slice_note(s, 1).find("below the lowest") != std::string::npos);
+    p.up = {0, 1, 0};   // the plane in which a 2p_z orbital is zero
+    CHECK(slice_note(compute_slice(f, p, 51), 0.05).find("nodal plane") != std::string::npos);
+}
+
+TEST(a_slice_of_a_slow_field) {
+    // computed at some points only: compared with the field itself, also next to the nuclei
+    const auto d = std::make_shared<Document>(read_file(TEST_DATA "water-ccpvdz.molden"));
+    const std::unique_ptr<Field> v = make_field(*d, {FieldKind::potential, -1, 0});
+    CHECK(v->slow);
+    SlicePlane p;
+    p.centre = {0.1, 0.03, -0.2};
+    p.right = {0, 1, 0};
+    p.up = {0, 0, 1};
+    p.half_width = 7;
+    const Slice s = compute_slice(*v, p, 300);
+    const double step = 14.0 / 299;
+    double worst = 0;
+    int checked = 0;
+    for (int j = 0; j < 300; j += 7)
+        for (int i = j % 5; i < 300; i += 7) {
+            const double exact = v->value(p.centre + p.right * (i * step - 7) + p.up * (7 - j * step));
+            if (std::fabs(exact) > 2) continue;
+            worst = std::max(worst, std::fabs(static_cast<double>(s.values[static_cast<std::size_t>(j * 300 + i)]) - exact) / std::max(0.02, std::fabs(exact)));
+            ++checked;
+        }
+    CHECK(checked > 1000);
+    CHECK_NEAR(worst, 0, 0.03);
 }
 
 TEST_MAIN

@@ -63,8 +63,9 @@ struct Surface {
 
 Surface compute_surface(const Field& field, const Survey& survey, const SurfaceOptions& options, const Task* task = nullptr);
 
-// The values of `paint` at the vertices.
-void paint_mesh(Mesh& mesh, const Field& paint, const Task* task = nullptr);
+// The values of `paint` at the vertices. Of a slow field most are interpolated; a sample is checked against exact values
+// (`tolerance`, 1 % of the usual range of the colours of a potential). 0: every one is computed.
+void paint_mesh(Mesh& mesh, const Field& paint, const Task* task = nullptr, double tolerance = 5e-4);
 
 // Enclosed volume (bohr³) and area (bohr²) of a closed mesh.
 double mesh_volume(const Mesh& mesh);

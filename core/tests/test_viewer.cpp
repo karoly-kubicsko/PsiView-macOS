@@ -287,7 +287,8 @@ TEST(slices_and_planes) {
     const auto d = open("formaldehyde.out");
     v.set_document(d);
     CHECK_EQ(v.plane_name(0), "Molecular plane");
-    CHECK(v.plane_name(1).find("Plane of ") == 0);
+    CHECK_EQ(v.plane_name(1), "Principal axes 1, 3");
+    CHECK_EQ(v.plane_name(3), "Three picked atoms");
     v.select({0, 1, 2});
     CHECK(v.plane_name(3).find("Through ") == 0);
     const SlicePlane p = v.slice_plane(3, 0);
@@ -301,6 +302,10 @@ TEST(slices_and_planes) {
     CHECK_NEAR(distance(v.camera().state.rotation.rotate(v.slice_place()->normal()), {0, 0, 1}), 0, 1e-9);
     v.clear_slice();
     CHECK(!v.slice_place());
+    // the π* orbital is zero in the plane of the molecule, not above it
+    const SampledField lumo(d, {FieldKind::orbital, 0, 8});
+    CHECK(slice_note(compute_slice(*lumo.field, v.slice_plane(0, 0), 64), 0.05).find("nodal") != std::string::npos);
+    CHECK_EQ(slice_note(compute_slice(*lumo.field, v.slice_plane(0, 1), 64), 0.05), "");
 }
 
 TEST(without_a_document) {

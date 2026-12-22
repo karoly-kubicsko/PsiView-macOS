@@ -65,6 +65,18 @@ TEST(a_session) {
     CHECK(pv_surface_triangles(surface) > 1000);
     pv_viewer_set_surface(v, surface, 0);
     pv_viewer_set_slice(v, slice, 0.005, true, true, 0.9);
+    char* note = pv_slice_note(slice, 1e9);   // nothing reaches that
+    CHECK(std::string(note).find("nodal plane") != std::string::npos);
+    pv_string_free(note);
+    note = pv_slice_note(slice, 1e-5);
+    CHECK_EQ(std::string(note), "");
+    pv_string_free(note);
+    note = pv_surface_note(f, PV_FIELD_SPIN, -1, 0, pv_field_default_level(f), surface);
+    CHECK(std::string(note).find("Spin density. The surface encloses ") == 0 && std::string(note).find("% of the spin density.") != std::string::npos);
+    pv_string_free(note);
+    note = pv_surface_note(f, PV_FIELD_ORBITAL, 99, 99, 0.05, nullptr);   // no such orbital
+    CHECK_EQ(std::string(note), "");
+    pv_string_free(note);
     pv_surface_free(surface);
     pv_slice_free(slice);
 

@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=ΨView
+GenericName=Molecule and Orbital Viewer
+GenericName[de]=Molekül- und Orbitalbetrachter
+GenericName[hu]=Molekula- és pályanézegető
+Comment=Molecules and orbitals in 3D
+Comment[de]=Moleküle und Orbitale in 3D
+Comment[hu]=Molekulák és molekulapályák térben
+Exec=psiview %F
+Icon=org.psilab.PsiView
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.psilab.PsiView
+Categories=Science;Chemistry;
+Keywords=PsiView;PsiLab;orbital;molecule;quantum chemistry;Molden;Gaussian;ORCA;Psi4;cube;density;
+MimeType=application/x-psilab-output;chemical/x-molden;chemical/x-gaussian-checkpoint;chemical/x-cube;chemical/x-xyz;chemical/x-gaussian-input;chemical/x-pdb;chemical/x-mdl-molfile;chemical/x-mdl-sdfile;chemical/x-mol2;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Name[de]=Neues Fenster
+Name[hu]=Új ablak
+Exec=psiview

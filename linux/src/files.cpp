@@ -1,0 +1,394 @@
+// Opening files, saving pictures, exporting.
+#include <algorithm>
+#include <cmath>
+
+#include "psiview/readers.h"
+#include "psiview/text.h"
+#include "psiview/writers.h"
+#include "window.h"
+
+using namespace psiview;
+
+namespace {
+
+GdkTexture* texture_of(const Image& im) {
+    GBytes* bytes = g_bytes_new(im.rgba.data(), im.rgba.size());
+    GdkTexture* t = gdk_memory_texture_new(im.width, im.height, GDK_MEMORY_R8G8B8A8, bytes, static_cast<gsize>(im.width) * 4);
+    g_bytes_unref(bytes);
+    return t;
+}
+
+// The path a dialog gave, "" if it was closed
+std::string chosen(GFile* f, GError* error) {
+    std::string path;
+    if (f) {
+        if (char* p = g_file_get_path(f)) {
+            path = p;
+            g_free(p);
+        }
+        g_object_unref(f);
+    }
+    if (error) g_error_free(error);
+    return path;
+}
+
+}  // namespace
+
+std::string Window::stem() const {
+    std::string s = doc_ ? doc_->name : "molecule";
+    const auto dot = s.rfind('.');
+    if (dot != std::string::npos && dot > 0) s.resize(dot);
+    return s.empty() ? "molecule" : s;
+}
+
+void Window::open(const std::string& path, const std::string& show) {
+    auto d = std::make_shared<std::shared_ptr<const Document>>();
+    loading_.run([d, path](const Task&) { *d = std::make_shared<Document>(read_file(path)); },
+                 [this, d, path, show](const std::string& error) {
+                     if (!error.empty()) {
+                         AdwDialog* a = adw_alert_dialog_new("The File Cannot Be Shown", nullptr);
+                         const auto slash = path.find_last_of('/');
+                         adw_alert_dialog_set_body(ADW_ALERT_DIALOG(a), ("“" + path.substr(slash == std::string::npos ? 0 : slash + 1) + "”: " + error).c_str());
+                         adw_alert_dialog_add_response(ADW_ALERT_DIALOG(a), "close", "Close");
+                         pending_.reset();
+                         if (!doc_) welcome();
+                         adw_dialog_present(a, window_);
+                         return;
+                     }
+                     show_document(*d, show);
+                     if (pending_) {
+                         apply(*pending_);
+                         pending_.reset();
+                     }
+                     if (show.empty()) {
+                         if (char* uri = g_filename_to_uri(path.c_str(), nullptr, nullptr)) {
+                             gtk_recent_manager_add_item(gtk_recent_manager_get_default(), uri);
+                             g_free(uri);
+                         }
+                     }
+                 });
+}
+
+void Window::show_document(std::shared_ptr<const Document> d, const std::string& show) {
+    surface_work_.cancel();
+    slice_work_.cancel();
+    gtk_spinner_stop(GTK_SPINNER(spinner_));
+    doc_ = std::move(d);
+    choice_.reset();
+    field_.reset();
+    paint_.reset();
+    kept_level_ = wanted_level_ = 0;
+    slice_on_ = false;
+    slice_choice_ = 0;
+    slice_offset_ = 0;
+    slice_switch_->set(false);
+    slice_slider_->set(0);
+    gtk_widget_set_visible(slice_rows_, FALSE);
+    set_welcome(false);
+    viewer_.set_document(doc_);
+    gtk_label_set_text(GTK_LABEL(title_), doc_->title.c_str());
+    std::string sub = doc_->name;
+    if (!doc_->level.empty() && doc_->level != "exact") sub += "  ·  " + doc_->level;
+    gtk_label_set_text(GTK_LABEL(subtitle_), sub.c_str());
+    gtk_widget_set_visible(subtitle_, sub != doc_->title);
+    gtk_window_set_title(GTK_WINDOW(window_), (doc_->title + " – ΨView").c_str());
+    fill_side_panel();
+    update_measurement();
+
+    // what the file is about comes first: orbitals, else its motion, else the molecule
+    const std::string wanted = lower(show);
+    const bool orbitals = !doc_->orbitals.sets.empty() || !doc_->volumes.empty(), motion = !doc_->sequences.empty() || !doc_->vibrations.modes.empty();
+    if (wanted == "mode" && !doc_->vibrations.modes.empty()) {
+        set_page(2);
+        show_mode(0);
+    } else if (wanted == "sequence" && !doc_->sequences.empty()) {
+        set_page(2);
+        show_sequence(0, 0);
+        viewer_.play_sequence(true);
+    } else if (orbitals) {
+        set_page(1);
+        std::optional<FieldChoice> c = find_field(*doc_, show, "");
+        if (!c && wanted != "none") c = find_field(*doc_, "", "");
+        if (c && c->kind == FieldKind::orbital && doc_->orbitals.nuclear_charge > 0 && show.empty()) c->b = 0;
+        show_field(c);
+    } else {
+        set_page(motion ? 2 : 0);
+        if (motion && doc_->vibrations.modes.empty() && !doc_->sequences.empty()) show_sequence(0, 0);
+    }
+    sync_inspector();
+    update_playback();
+    request();
+}
+
+// The first window without a file: a turning orbital behind the welcome
+void Window::welcome() {
+    if (!app_.examples().empty()) {
+        try {
+            doc_ = std::make_shared<Document>(read_file(app_.example_path(app_.examples()[0])));
+        } catch (const std::exception& e) {
+            g_warning("%s", e.what());
+        }
+    }
+    if (!doc_) doc_ = std::make_shared<Document>(hydrogen_document(1, 4));
+    viewer_.set_document(doc_);
+    show_field(find_field(*doc_, "", ""));
+    set_welcome(true);
+}
+
+// The options of the command line, for the first file
+void Window::apply(const Options& o) {
+    if (!doc_) return;
+    if (o.style_given) {
+        const bool dark = app_.style.dark;
+        app_.style = o.style;
+        app_.style.dark = dark;
+        viewer_.set_style(app_.style);
+        sync_inspector();
+    }
+    if (!o.set.empty() || o.isovalue > 0 || o.slice > 0) {
+        const std::optional<FieldChoice> c = o.set.empty() ? choice_ : find_field(*doc_, o.show, o.set);
+        if (!c && lower(o.show) != "none") toast("The file has no “" + o.show + "” in the set “" + o.set + "”.");
+        wanted_level_ = o.isovalue;
+        if (o.slice > 0) {
+            slice_choice_ = std::min(o.slice, 3) - 1;
+            slice_on_ = true;
+            slice_switch_->set(true);
+            gtk_widget_set_visible(slice_rows_, TRUE);
+        }
+        if (c && c->kind == FieldKind::orbital) set_orbital_set(c->a);
+        field_.reset();
+        show_field(c);
+    }
+    if (o.mode > 0 && static_cast<std::size_t>(o.mode) <= doc_->vibrations.modes.size()) {
+        set_page(2);
+        show_mode(o.mode - 1);
+    }
+    if (o.frame > 0 && !doc_->sequences.empty()) {
+        set_page(2);
+        show_sequence(0, o.frame - 1);
+    }
+    if (!o.view.empty()) {
+        viewer_.look_along(o.view.back() - 'x', o.view[0] == '-');
+        viewer_.camera().finish();
+    }
+    if (o.turn != 0 || o.tilt != 0) viewer_.turn(o.turn * kPi / 180, o.tilt * kPi / 180);
+    if (o.zoom != 1) viewer_.zoom(o.zoom);
+}
+
+void Window::choose_file() {
+    GtkFileDialog* dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, "Open");
+    GListStore* filters = g_list_store_new(GTK_TYPE_FILE_FILTER);
+    const auto add = [&](const char* name, const std::vector<std::string>& extensions) {
+        GtkFileFilter* f = gtk_file_filter_new();
+        gtk_file_filter_set_name(f, name);
+        if (extensions.empty()) gtk_file_filter_add_pattern(f, "*");
+        for (const std::string& e : extensions) gtk_file_filter_add_suffix(f, e.c_str());
+        g_list_store_append(filters, f);
+        g_object_unref(f);
+    };
+    add("Everything ΨView opens", file_extensions());
+    for (const FormatInfo& f : file_formats()) add(f.name, std::vector<std::string>(f.extensions.begin(), f.extensions.end()));
+    add("All files", {});
+    gtk_file_dialog_set_filters(dialog, G_LIST_MODEL(filters));
+    g_object_unref(filters);
+    g_object_ref(window_);
+    gtk_file_dialog_open(
+        dialog, GTK_WINDOW(window_), nullptr,
+        [](GObject* source, GAsyncResult* result, gpointer window) {
+            GError* error = nullptr;
+            GFile* f = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, &error);
+            const std::string path = chosen(f, error);
+            if (!path.empty() && !gtk_widget_in_destruction(GTK_WIDGET(window))) static_cast<Window*>(g_object_get_data(G_OBJECT(window), "psiview-window"))->open(path);
+            g_object_unref(window);
+        },
+        window_);
+    g_object_unref(dialog);
+}
+
+void Window::save_text(const std::string& title, const std::string& name, std::function<std::string()> text) {
+    struct Request {
+        GtkWidget* window;
+        std::function<std::string()> text;
+    };
+    GtkFileDialog* dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, title.c_str());
+    gtk_file_dialog_set_initial_name(dialog, name.c_str());
+    gtk_file_dialog_save(
+        dialog, GTK_WINDOW(window_), nullptr,
+        [](GObject* source, GAsyncResult* result, gpointer p) {
+            const std::unique_ptr<Request> r(static_cast<Request*>(p));
+            GError* error = nullptr;
+            GFile* f = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
+            const std::string path = chosen(f, error);
+            if (!path.empty() && !gtk_widget_in_destruction(r->window)) {
+                auto* self = static_cast<Window*>(g_object_get_data(G_OBJECT(r->window), "psiview-window"));
+                const std::string content = r->text();
+                GError* failed = nullptr;
+                if (g_file_set_contents(path.c_str(), content.data(), static_cast<gssize>(content.size()), &failed)) {
+                    self->toast("Saved “" + path.substr(path.find_last_of('/') + 1) + "”");
+                } else {
+                    self->toast(std::string("The file could not be written: ") + failed->message);
+                    g_error_free(failed);
+                }
+            }
+            g_object_unref(r->window);
+        },
+        new Request{GTK_WIDGET(g_object_ref(window_)), std::move(text)});
+    g_object_unref(dialog);
+}
+
+void Window::export_xyz(bool all) {
+    if (!doc_) return;
+    const auto d = doc_;
+    int s = viewer_.sequence();
+    if (all) {
+        if (d->sequences.empty()) {
+            toast("The file has a single geometry.");
+            return;
+        }
+        if (s < 0) s = 0;
+        save_text("Export Every Geometry as XYZ", stem() + "-all.xyz", [d, s] { return write_xyz(*d, d->sequences[static_cast<std::size_t>(s)]); });
+        return;
+    }
+    const std::vector<Vec3> p = s >= 0 ? d->sequences[static_cast<std::size_t>(s)].frames[static_cast<std::size_t>(viewer_.frame())].positions : d->positions;
+    const std::string label = s >= 0 ? d->title + ", " + d->sequences[static_cast<std::size_t>(s)].frames[static_cast<std::size_t>(viewer_.frame())].label : d->title;
+    save_text("Export the Geometry as XYZ", stem() + ".xyz", [d, p, label] { return write_xyz(*d, p, label); });
+}
+
+void Window::export_cube() {
+    if (!field_ || !choice_) {
+        toast("Choose an orbital or a density first.");
+        return;
+    }
+    const auto f = field_;
+    const auto paint = paint_;
+    const auto d = doc_;
+    const FieldChoice c = *choice_;
+    save_text("Export as Cube File", stem() + ".cube", [=] {
+        Box box = f->survey.region(f->field->measure == Field::Measure::square ? 2e-3 : 1e-4);
+        for (const Vec3& p : d->positions) box.add(p);
+        box.grow(1.5);
+        const Vec3 s = box.size();
+        const Grid g = Grid::over(box, std::cbrt(s.x * s.y * s.z / (paint ? 60000 : 500000)));
+        const int number = c.kind == FieldKind::orbital ? d->orbitals.sets[static_cast<std::size_t>(c.a)].orbitals[static_cast<std::size_t>(c.b)].number : 0;
+        return write_cube(*d, d->positions, g, (paint ? *paint : *f->field).sample(g), field_title(*d, c), number);
+    });
+}
+
+void Window::export_obj() {
+    const std::shared_ptr<const Surface> s = viewer_.surface();
+    if (!s) {
+        toast("There is no surface to export.");
+        return;
+    }
+    const Palette p = palettes()[static_cast<std::size_t>(app_.style.palette)];
+    const std::string mtl = stem() + ".mtl";
+    save_text("Export the Surface as OBJ", stem() + ".obj", [=] {
+        std::string materials;
+        return write_obj({{"positive", &s->positive, p.positive}, {"negative", &s->negative, p.negative}}, mtl, materials);
+    });
+}
+
+// ------------------------------------------------------------------------------------- pictures
+
+void Window::copy_picture() {
+    if (!renderer_ || !doc_) return;
+    gtk_gl_area_make_current(GTK_GL_AREA(view_));
+    const int s = gtk_widget_get_scale_factor(view_) * 2;
+    const Viewport& v = viewer_.viewport();
+    GdkTexture* t = texture_of(renderer_->picture(viewer_, static_cast<int>(v.free_width()) * s, static_cast<int>(v.free_height()) * s, false, renderer_->software() ? 8 : 32));
+    gdk_clipboard_set_texture(gtk_widget_get_clipboard(window_), t);
+    g_object_unref(t);
+    toast("Copied the picture");
+    request();
+}
+
+void Window::save_picture() {
+    if (!renderer_ || !doc_) return;
+    // the size, then where
+    AdwDialog* dialog = adw_dialog_new();
+    adw_dialog_set_title(dialog, "Save Picture");
+    adw_dialog_set_content_width(dialog, 380);
+    struct Form {
+        double screen_ratio, screen_height;
+        GtkWidget *shape, *size, *clear;
+        std::pair<int, int> pixels(guint which) const {
+            const guint k = adw_combo_row_get_selected(ADW_COMBO_ROW(shape));
+            const double ratios[] = {screen_ratio, 1, 4.0 / 3, 3.0 / 2, 16.0 / 9}, heights[] = {screen_height, 1080, 2160, 3600};
+            const double ratio = ratios[std::min(k, 4u)], height = heights[std::min(which, 3u)];
+            return {static_cast<int>(std::lround(height * ratio)), static_cast<int>(height)};
+        }
+        // the sizes in pixels follow the shape
+        void name_sizes() const {
+            static const char* const names[] = {"Screen", "Full HD", "4K", "Print"};
+            const guint chosen = std::min(adw_combo_row_get_selected(ADW_COMBO_ROW(size)), 3u);
+            GtkStringList* list = gtk_string_list_new(nullptr);
+            for (guint k = 0; k < 4; ++k) {
+                const auto [w, h] = pixels(k);
+                gtk_string_list_append(list, (std::string(names[k]) + "  –  " + std::to_string(w) + " × " + std::to_string(h)).c_str());
+            }
+            adw_combo_row_set_model(ADW_COMBO_ROW(size), G_LIST_MODEL(list));
+            g_object_unref(list);
+            adw_combo_row_set_selected(ADW_COMBO_ROW(size), chosen);
+        }
+    };
+    const Viewport& v = viewer_.viewport();
+    auto form = std::make_shared<Form>();
+    form->screen_ratio = v.free_width() / v.free_height();
+    form->screen_height = v.free_height() * gtk_widget_get_scale_factor(view_);
+    GtkWidget* group = adw_preferences_group_new();
+    const auto choice = [&](const char* title) {
+        GtkWidget* row = adw_combo_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), row);
+        return row;
+    };
+    form->shape = choice("Shape");
+    form->size = choice("Size");
+    const char* const shapes[] = {"As on the screen", "Square", "4 : 3", "3 : 2", "16 : 9", nullptr};
+    GtkStringList* list = gtk_string_list_new(shapes);
+    adw_combo_row_set_model(ADW_COMBO_ROW(form->shape), G_LIST_MODEL(list));
+    g_object_unref(list);
+    form->name_sizes();
+    adw_combo_row_set_selected(ADW_COMBO_ROW(form->size), 2);
+    ui::on_notify(form->shape, "selected", [form] { form->name_sizes(); });
+    form->clear = adw_switch_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(form->clear), "Transparent background");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), form->clear);
+    GtkWidget* save = gtk_button_new_with_label("Save…");
+    for (const char* c : {"suggested-action", "pill"}) gtk_widget_add_css_class(save, c);
+    gtk_widget_set_halign(save, GTK_ALIGN_CENTER);
+    GtkWidget* content = ui::column(18, {group, save});
+    for (auto set : {gtk_widget_set_margin_start, gtk_widget_set_margin_end, gtk_widget_set_margin_bottom, gtk_widget_set_margin_top}) set(content, 18);
+    GtkWidget* view = adw_toolbar_view_new();
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view), adw_header_bar_new());
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(view), content);
+    adw_dialog_set_child(dialog, view);
+    adw_dialog_set_default_widget(dialog, save);
+    ui::on(save, "clicked", [this, dialog, form] {
+        const auto [width, height] = form->pixels(adw_combo_row_get_selected(ADW_COMBO_ROW(form->size)));
+        const bool transparent = adw_switch_row_get_active(ADW_SWITCH_ROW(form->clear));
+        adw_dialog_close(dialog);
+        save_picture_as(width, height, transparent);
+    });
+    adw_dialog_present(dialog, window_);
+}
+
+void Window::save_picture_as(int width, int height, bool transparent) {
+    save_text("Save Picture", stem() + ".png", [this, width, height, transparent] {
+        gtk_gl_area_make_current(GTK_GL_AREA(view_));
+        int largest = 4096;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &largest);
+        const double shrink = std::min(1.0, static_cast<double>(largest) / std::max(width, height));
+        GdkTexture* t = texture_of(renderer_->picture(viewer_, static_cast<int>(width * shrink), static_cast<int>(height * shrink), transparent, renderer_->software() ? 12 : 32));
+        GBytes* b = gdk_texture_save_to_png_bytes(t);
+        gsize n = 0;
+        const char* data = static_cast<const char*>(g_bytes_get_data(b, &n));
+        const std::string s(data, n);
+        g_bytes_unref(b);
+        g_object_unref(t);
+        request();
+        return s;
+    });
+}

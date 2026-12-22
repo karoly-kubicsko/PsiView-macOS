@@ -41,4 +41,8 @@ struct SampledField {
     double default_level() const;
 };
 
+// What a surface shows, in a sentence or two: the orbital with its energy, what the surface encloses. `drawn` is the field
+// whose isosurface it is (for a potential the density it is painted on), `surface` may be missing.
+std::string surface_note(const SampledField& drawn, const FieldChoice& shown, double level, const Surface* surface);
+
 }  // namespace psiview

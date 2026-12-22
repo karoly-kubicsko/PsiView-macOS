@@ -94,6 +94,7 @@ PotentialField::PotentialField(const BasisSet& basis, const std::vector<double>&
     if (density.size() != idx(basis.size) * idx(basis.size) || charges.size() != nuclei.size())
         throw std::invalid_argument("the density does not match the basis");
     is_signed = true;
+    slow = true;
     integral = 0;
     const std::size_t n = idx(basis.size);
     std::vector<double> cart;

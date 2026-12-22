@@ -218,6 +218,11 @@ void pv_surface_range(const pv_surface* s, double* low, double* high) {
     if (high) *high = hi;
 }
 bool pv_surface_cut(const pv_surface* s) { return s && s->s->cut; }
+char* pv_surface_note(const pv_field* f, int kind, int a, int b, double level, const pv_surface* s) {
+    if (!f || kind < 0 || kind > 4) return copy("");
+    char* note = guarded(nullptr, [&] { return copy(surface_note(*f->f, {static_cast<FieldKind>(kind), a, b}, level, s ? s->s.get() : nullptr)); });
+    return note ? note : copy("");
+}
 
 void pv_slice_plane(const pv_viewer* v, int choice, double offset, double plane[10]) {
     const SlicePlane p = v ? v->v.slice_plane(choice, offset) : SlicePlane{};
@@ -246,6 +251,7 @@ pv_slice* pv_slice_create(const pv_field* f, const pv_viewer* v, int choice, dou
 }
 void pv_slice_free(pv_slice* s) { delete s; }
 double pv_slice_largest(const pv_slice* s) { return s ? s->s->largest : 0; }
+char* pv_slice_note(const pv_slice* s, double level) { return copy(s ? slice_note(*s->s, level) : ""); }
 
 char* pv_field_cube(const pv_document* d, const pv_field* f, int max_points, const char* title, int orbital, pv_task* task) {
     if (!d || !f) return nullptr;

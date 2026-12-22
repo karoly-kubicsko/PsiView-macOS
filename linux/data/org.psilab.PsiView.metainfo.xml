@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.psilab.PsiView</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>ΨView</name>
+  <summary>Molecules and orbitals in 3D</summary>
+  <developer id="org.psilab">
+    <name>ΨLab</name>
+  </developer>
+  <description>
+    <p>
+      ΨView shows the results of quantum-chemical calculations: molecules, orbitals, electron and spin densities, electrostatic
+      potentials, normal modes, optimisations and scans. It is the viewer that belongs to ΨLab, and opens the files of many
+      other programs.
+    </p>
+    <ul>
+      <li>Orbitals and densities are computed from the basis set, so that surfaces are smooth at every isovalue</li>
+      <li>Electrostatic potentials on the density, contour lines in any plane</li>
+      <li>Energy levels, IR spectra and energy profiles to choose from</li>
+      <li>Distances, angles and dihedrals, pictures of any size, export as XYZ, cube and OBJ</li>
+      <li>Reads ΨLab, Molden, Gaussian (fchk, cube, log, input), ORCA, XYZ, PDB, MOL, SDF and MOL2 files</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.psilab.PsiView.desktop</launchable>
+  <url type="homepage">https://github.com/karoly-kubicsko/PsiView-macOS</url>
+  <url type="bugtracker">https://github.com/karoly-kubicsko/PsiView-macOS/issues</url>
+  <provides>
+    <binary>psiview</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">860</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <branding>
+    <color type="primary" scheme_preference="light">#cfd0ff</color>
+    <color type="primary" scheme_preference="dark">#312e81</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-22">
+      <description>
+        <p>The first version.</p>
+      </description>
+    </release>
+  </releases>
+</component>
