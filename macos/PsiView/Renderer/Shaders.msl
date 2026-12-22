@@ -1,0 +1,2203 @@
+// The shaders of ΨView for Metal, translated from linux/src/shaders.h by macos/tools/translate_shaders.py.
+// Do not edit: change the original and run the script again. Every part below is a library of its own.
+// source f3018841af159c99685a18a8f82c068b68e01305a8f872871c913c4e8e2f6295
+
+//// sphere_vertex
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct sphere_vertex_out
+{
+    float3 at [[user(locn0)]];
+    float4 ball [[user(locn1)]];
+    float4 paint [[user(locn2)]];
+    float2 kind [[user(locn3)]];
+    float4 gl_Position [[position]];
+};
+
+struct sphere_vertex_in
+{
+    float4 centre_radius [[attribute(0)]];
+    float4 colour [[attribute(1)]];
+    float4 extra [[attribute(2)]];
+};
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_15)
+{
+    return v_15.fog.w > 0.5;
+}
+
+vertex sphere_vertex_out sphere_vertex(sphere_vertex_in in [[stage_in]], constant Scene& v_15 [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])
+{
+    sphere_vertex_out out = {};
+    float3 c = (v_15.view * float4(in.centre_radius.xyz, 1.0)).xyz;
+    float r = in.centre_radius.w;
+    float2 q = (float2(float(int(gl_VertexIndex) & 1), float(int(gl_VertexIndex) >> 1)) * 2.0) - float2(1.0);
+    float3 u = float3(1.0, 0.0, 0.0);
+    float3 v = float3(0.0, 1.0, 0.0);
+    float s = r;
+    if (perspective(v_15))
+    {
+        float d = fast::max(length(c), 1.00010001659393310546875 * r);
+        float3 w = (-c) / float3(d);
+        u = fast::normalize(cross(select(float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), bool3(abs(w.y) < 0.980000019073486328125)), w));
+        v = cross(w, u);
+        s = (r * d) / sqrt(fast::max((d * d) - (r * r), 9.9999999392252902907785028219223e-09));
+    }
+    out.at = c + ((((u * q.x) + (v * q.y)) * s) * 1.0099999904632568359375);
+    out.ball = float4(c, r);
+    out.paint = in.colour;
+    out.kind = in.extra.xy;
+    out.gl_Position = v_15.projection * float4(out.at, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// sphere_fragment
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct sphere_fragment_out
+{
+    float4 out_colour [[color(0)]];
+    float4 out_normal [[color(1)]];
+    float gl_FragDepth [[depth(any)]];
+};
+
+struct sphere_fragment_in
+{
+    float3 at [[user(locn0)]];
+    float4 ball [[user(locn1), flat]];
+    float4 paint [[user(locn2), flat]];
+    float2 kind [[user(locn3), flat]];
+};
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_32)
+{
+    return v_32.fog.w > 0.5;
+}
+
+static inline __attribute__((always_inline))
+void sight(thread const float3& p, thread float3& origin, thread float3& direction, constant Scene& v_32)
+{
+    if (perspective(v_32))
+    {
+        origin = float3(0.0);
+        direction = fast::normalize(p);
+    }
+    else
+    {
+        origin = float3(p.xy, 0.0);
+        direction = float3(0.0, 0.0, -1.0);
+    }
+}
+
+static inline __attribute__((always_inline))
+bool hit(thread float3& p, thread float3& n, constant Scene& v_32, thread float3& at, thread float4& ball)
+{
+    float3 param = at;
+    float3 param_1;
+    float3 param_2;
+    sight(param, param_1, param_2, v_32);
+    float3 o = param_1;
+    float3 d = param_2;
+    float3 c = ball.xyz - o;
+    float b = dot(c, d);
+    float3 off = c - (d * b);
+    float h = (ball.w * ball.w) - dot(off, off);
+    if (h < 0.0)
+    {
+        return false;
+    }
+    p = o + (d * (b - sqrt(h)));
+    n = (p - ball.xyz) / float3(ball.w);
+    return true;
+}
+
+static inline __attribute__((always_inline))
+float depth_of(thread const float3& p, constant Scene& v_32)
+{
+    float4 c = v_32.projection * float4(p, 1.0);
+    return fast::clamp(c.z / c.w, 0.0, 1.0);
+}
+
+fragment sphere_fragment_out sphere_fragment(sphere_fragment_in in [[stage_in]], constant Scene& v_32 [[buffer(0)]])
+{
+    sphere_fragment_out out = {};
+    float3 param;
+    float3 param_1;
+    bool _151 = hit(param, param_1, v_32, in.at, in.ball);
+    float3 p = param;
+    float3 n = param_1;
+    if (!_151)
+    {
+        discard_fragment();
+    }
+    float3 param_2 = p;
+    out.gl_FragDepth = depth_of(param_2, v_32);
+    out.out_colour = float4(in.paint.xyz, in.kind.y);
+    out.out_normal = float4(n, in.kind.x);
+    return out;
+}
+
+//// bar_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct bar_vertex_out
+{
+    float3 at [[user(locn0)]];
+    float4 from [[user(locn1)]];
+    float3 to [[user(locn2)]];
+    float4 paint_a [[user(locn3)]];
+    float4 paint_b [[user(locn4)]];
+    float2 kind [[user(locn5)]];
+    float4 gl_Position [[position]];
+};
+
+struct bar_vertex_in
+{
+    float4 a_radius [[attribute(0)]];
+    float4 b_tag [[attribute(1)]];
+    float4 colour_a [[attribute(2)]];
+    float4 colour_b [[attribute(3)]];
+    float4 extra [[attribute(4)]];
+};
+
+vertex bar_vertex_out bar_vertex(bar_vertex_in in [[stage_in]], constant Scene& _14 [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])
+{
+    bar_vertex_out out = {};
+    float3 a = (_14.view * float4(in.a_radius.xyz, 1.0)).xyz;
+    float3 b = (_14.view * float4(in.b_tag.xyz, 1.0)).xyz;
+    float r = in.a_radius.w;
+    float3 w = fast::normalize(b - a);
+    float3 u = fast::normalize(cross(select(float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), bool3(abs(w.y) < 0.89999997615814208984375)), w));
+    float3 v = cross(w, u);
+    int bit = 1 << int(gl_VertexIndex);
+    float3 q = float3(((10362 & bit) != 0) ? 1.0 : (-1.0), ((687 & bit) != 0) ? 1.0 : (-1.0), float((12771 & bit) != 0));
+    out.at = mix(a, b, float3(q.z)) + ((((u * q.x) + (v * q.y)) * r) * 1.0099999904632568359375);
+    out.from = float4(a, r);
+    out.to = b;
+    out.paint_a = in.colour_a;
+    out.paint_b = in.colour_b;
+    out.kind = float2(in.b_tag.w, in.extra.x);
+    out.gl_Position = _14.projection * float4(out.at, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// bar_fragment
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct bar_fragment_out
+{
+    float4 out_colour [[color(0)]];
+    float4 out_normal [[color(1)]];
+    float gl_FragDepth [[depth(any)]];
+};
+
+struct bar_fragment_in
+{
+    float3 at [[user(locn0)]];
+    float4 from [[user(locn1), flat]];
+    float3 to [[user(locn2), flat]];
+    float4 paint_a [[user(locn3), flat]];
+    float4 paint_b [[user(locn4), flat]];
+    float2 kind [[user(locn5), flat]];
+};
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_27)
+{
+    return v_27.fog.w > 0.5;
+}
+
+static inline __attribute__((always_inline))
+void sight(thread const float3& p, thread float3& origin, thread float3& direction, constant Scene& v_27)
+{
+    if (perspective(v_27))
+    {
+        origin = float3(0.0);
+        direction = fast::normalize(p);
+    }
+    else
+    {
+        origin = float3(p.xy, 0.0);
+        direction = float3(0.0, 0.0, -1.0);
+    }
+}
+
+static inline __attribute__((always_inline))
+float depth_of(thread const float3& p, constant Scene& v_27)
+{
+    float4 c = v_27.projection * float4(p, 1.0);
+    return fast::clamp(c.z / c.w, 0.0, 1.0);
+}
+
+fragment bar_fragment_out bar_fragment(bar_fragment_in in [[stage_in]], constant Scene& v_27 [[buffer(0)]])
+{
+    bar_fragment_out out = {};
+    float3 param = in.at;
+    float3 param_1;
+    float3 param_2;
+    sight(param, param_1, param_2, v_27);
+    float3 o = param_1;
+    float3 d = param_2;
+    o += (d * ((dot(in.at - o, d) - (4.0 * in.from.w)) - distance(in.from.xyz, in.to)));
+    float3 axis = in.to - in.from.xyz;
+    float3 oc = o - in.from.xyz;
+    float aa = dot(axis, axis);
+    float ad = dot(axis, d);
+    float ao = dot(axis, oc);
+    float k2 = aa - (ad * ad);
+    float k1 = (aa * dot(oc, d)) - (ao * ad);
+    float k0 = ((aa * dot(oc, oc)) - (ao * ao)) - ((in.from.w * in.from.w) * aa);
+    float h = (k1 * k1) - (k2 * k0);
+    if (h < 0.0)
+    {
+        discard_fragment();
+    }
+    h = sqrt(h);
+    float t = ((-k1) - h) / fast::max(k2, 9.999999717180685365747194737196e-10);
+    float y = ao + (t * ad);
+    float3 n;
+    if ((y > 0.0) && (y < aa))
+    {
+        n = ((oc + (d * t)) - ((axis * y) / float3(aa))) / float3(in.from.w);
+    }
+    else
+    {
+        t = (((y < 0.0) ? 0.0 : aa) - ao) / ad;
+        if (!(abs(k1 + (k2 * t)) < h))
+        {
+            discard_fragment();
+        }
+        n = (axis * sign(y)) / float3(sqrt(aa));
+        y = (y < 0.0) ? 0.0 : aa;
+    }
+    float3 param_3 = o + (d * t);
+    out.gl_FragDepth = depth_of(param_3, v_27);
+    float3 _271;
+    if (y < (0.5 * aa))
+    {
+        _271 = in.paint_a.xyz;
+    }
+    else
+    {
+        _271 = in.paint_b.xyz;
+    }
+    out.out_colour = float4(_271, in.kind.y);
+    out.out_normal = float4(fast::normalize(n), in.kind.x);
+    return out;
+}
+
+//// solid_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct solid_vertex_out
+{
+    float3 normal [[user(locn0)]];
+    float4 paint [[user(locn1)]];
+    float2 kind [[user(locn2)]];
+    float4 gl_Position [[position]];
+};
+
+struct solid_vertex_in
+{
+    float4 position_tag [[attribute(0)]];
+    float4 normal_glow [[attribute(1)]];
+    float4 colour [[attribute(2)]];
+};
+
+vertex solid_vertex_out solid_vertex(solid_vertex_in in [[stage_in]], constant Scene& _14 [[buffer(0)]])
+{
+    solid_vertex_out out = {};
+    out.normal = float3x3(_14.view[0].xyz, _14.view[1].xyz, _14.view[2].xyz) * in.normal_glow.xyz;
+    out.paint = in.colour;
+    out.kind = float2(in.position_tag.w, in.normal_glow.w);
+    out.gl_Position = (_14.projection * _14.view) * float4(in.position_tag.xyz, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// solid_fragment
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct solid_fragment_out
+{
+    float4 out_colour [[color(0)]];
+    float4 out_normal [[color(1)]];
+};
+
+struct solid_fragment_in
+{
+    float3 normal [[user(locn0)]];
+    float4 paint [[user(locn1)]];
+    float2 kind [[user(locn2), flat]];
+};
+
+fragment solid_fragment_out solid_fragment(solid_fragment_in in [[stage_in]])
+{
+    solid_fragment_out out = {};
+    out.out_colour = float4(in.paint.xyz, in.kind.y);
+    out.out_normal = float4(fast::normalize(in.normal), in.kind.x);
+    return out;
+}
+
+//// surface_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct surface_vertex_out
+{
+    float3 at [[user(locn0)]];
+    float3 facing [[user(locn1)]];
+    float3 place [[user(locn2)]];
+    float3 straight [[user(locn3)]];
+    float4 paint [[user(locn4)]];
+    float4 gl_Position [[position]];
+};
+
+struct surface_vertex_in
+{
+    float3 position [[attribute(0)]];
+    float3 normal [[attribute(1)]];
+    float4 colour [[attribute(2)]];
+};
+
+vertex surface_vertex_out surface_vertex(surface_vertex_in in [[stage_in]], constant Scene& _13 [[buffer(0)]])
+{
+    surface_vertex_out out = {};
+    float4 p = _13.view * float4(in.position, 1.0);
+    out.at = p.xyz;
+    out.place = in.position;
+    out.straight = in.normal;
+    out.facing = float3x3(_13.view[0].xyz, _13.view[1].xyz, _13.view[2].xyz) * in.normal;
+    out.paint = in.colour;
+    out.gl_Position = _13.projection * p;
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// surface_fragment
+//   values: vec4 surface_colour, vec4 surface_style
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct Values
+{
+    float4 surface_colour;
+    float4 surface_style;
+};
+
+struct surface_fragment_out
+{
+    float4 out_colour [[color(0)]];
+    float4 out_normal [[color(1)]];
+};
+
+struct surface_fragment_in
+{
+    float3 at [[user(locn0)]];
+    float3 facing [[user(locn1)]];
+    float3 place [[user(locn2)]];
+    float3 straight [[user(locn3)]];
+    float4 paint [[user(locn4)]];
+};
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_26)
+{
+    return v_26.fog.w > 0.5;
+}
+
+static inline __attribute__((always_inline))
+void sight(thread const float3& p, thread float3& origin, thread float3& direction, constant Scene& v_26)
+{
+    if (perspective(v_26))
+    {
+        origin = float3(0.0);
+        direction = fast::normalize(p);
+    }
+    else
+    {
+        origin = float3(p.xy, 0.0);
+        direction = float3(0.0, 0.0, -1.0);
+    }
+}
+
+static inline __attribute__((always_inline))
+float3 own_colour(constant Values& v_56, thread float4& paint)
+{
+    float3 _62;
+    if (v_56.surface_style.z > 0.5)
+    {
+        _62 = paint.xyz;
+    }
+    else
+    {
+        _62 = v_56.surface_colour.xyz;
+    }
+    return _62;
+}
+
+fragment surface_fragment_out surface_fragment(surface_fragment_in in [[stage_in]], constant Scene& v_26 [[buffer(0)]], constant Values& v_56 [[buffer(1)]])
+{
+    surface_fragment_out out = {};
+    float3 n = fast::normalize(in.facing);
+    float glow = 0.0;
+    if (v_56.surface_style.x > 1.5)
+    {
+        float3 q = in.place / float3(v_56.surface_style.y);
+        float3 w = fwidth(q) + float3(9.9999999747524270787835121154785e-07);
+        float3 px = abs(fract(q - float3(0.5)) - float3(0.5)) / w;
+        float3 flat_on = step(float3(0.964999973773956298828125), abs(fast::normalize(in.straight)));
+        px += (flat_on * 1000.0);
+        if (fast::min(px.x, fast::min(px.y, px.z)) > (0.62000000476837158203125 * fast::max(v_26.options.z, 1.0)))
+        {
+            discard_fragment();
+        }
+        glow = 0.3499999940395355224609375;
+    }
+    float3 param = in.at;
+    float3 param_1;
+    float3 param_2;
+    sight(param, param_1, param_2, v_26);
+    float3 o = param_1;
+    float3 d = param_2;
+    if (dot(n, d) > 0.0)
+    {
+        n = -n;
+    }
+    out.out_colour = float4(own_colour(v_56, in.paint), glow);
+    out.out_normal = float4(n, -3.0);
+    return out;
+}
+
+//// glass_surface_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct glass_surface_vertex_out
+{
+    float3 at [[user(locn0)]];
+    float3 facing [[user(locn1)]];
+    float3 place [[user(locn2)]];
+    float3 straight [[user(locn3)]];
+    float4 paint [[user(locn4)]];
+    float4 gl_Position [[position]];
+};
+
+struct glass_surface_vertex_in
+{
+    float3 position [[attribute(0)]];
+    float3 normal [[attribute(1)]];
+    float4 colour [[attribute(2)]];
+};
+
+vertex glass_surface_vertex_out glass_surface_vertex(glass_surface_vertex_in in [[stage_in]], constant Scene& _13 [[buffer(0)]])
+{
+    glass_surface_vertex_out out = {};
+    float4 p = _13.view * float4(in.position, 1.0);
+    out.at = p.xyz;
+    out.place = in.position;
+    out.straight = in.normal;
+    out.facing = float3x3(_13.view[0].xyz, _13.view[1].xyz, _13.view[2].xyz) * in.normal;
+    out.paint = in.colour;
+    out.gl_Position = _13.projection * p;
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// glass_surface_fragment
+//   values: vec4 surface_colour, vec4 surface_style, int layer
+//   textures: 0 opaque_depth, 1 last_depth
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct Values
+{
+    float4 surface_colour;
+    float4 surface_style;
+    int layer;
+};
+
+struct glass_surface_fragment_out
+{
+    float4 out_colour [[color(0)]];
+};
+
+struct glass_surface_fragment_in
+{
+    float3 at [[user(locn0)]];
+    float3 facing [[user(locn1)]];
+    float4 paint [[user(locn4)]];
+};
+
+static inline __attribute__((always_inline))
+void peel(thread const float& depth, constant Values& v_255, thread float4& gl_FragCoord, texture2d<float> opaque_depth, sampler opaque_depthSmplr, texture2d<float> last_depth, sampler last_depthSmplr)
+{
+    int2 px = int2(gl_FragCoord.xy);
+    if (depth >= opaque_depth.read(uint2(px), 0).x)
+    {
+        discard_fragment();
+    }
+    bool _300 = v_255.layer > 0;
+    bool _313;
+    if (_300)
+    {
+        _313 = depth <= (last_depth.read(uint2(px), 0).x + 1.0000000116860974230803549289703e-07);
+    }
+    else
+    {
+        _313 = _300;
+    }
+    if (_313)
+    {
+        discard_fragment();
+    }
+}
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_59)
+{
+    return v_59.fog.w > 0.5;
+}
+
+static inline __attribute__((always_inline))
+void sight(thread const float3& p, thread float3& origin, thread float3& direction, constant Scene& v_59)
+{
+    if (perspective(v_59))
+    {
+        origin = float3(0.0);
+        direction = fast::normalize(p);
+    }
+    else
+    {
+        origin = float3(p.xy, 0.0);
+        direction = float3(0.0, 0.0, -1.0);
+    }
+}
+
+static inline __attribute__((always_inline))
+float3 own_colour(constant Values& v_255, thread float4& paint)
+{
+    float3 _260;
+    if (v_255.surface_style.z > 0.5)
+    {
+        _260 = paint.xyz;
+    }
+    else
+    {
+        _260 = v_255.surface_colour.xyz;
+    }
+    return _260;
+}
+
+static inline __attribute__((always_inline))
+float3 linear(thread const float3& c)
+{
+    return mix(c / float3(12.9200000762939453125), pow((c + float3(0.054999999701976776123046875)) / float3(1.05499994754791259765625), float3(2.400000095367431640625)), step(float3(0.040449999272823333740234375), c));
+}
+
+static inline __attribute__((always_inline))
+float3 lit(thread const float3& albedo, thread const float3& n, thread const float3& v, thread const float& open, thread float& highlight, constant Scene& v_59)
+{
+    float sky = mix(v_59.ambient.y, v_59.ambient.x, (0.5 * n.y) + 0.5);
+    float key = (v_59.key_light.w * fast::max(dot(n, v_59.key_light.xyz), 0.0)) * mix(0.550000011920928955078125, 1.0, open);
+    float fill = v_59.fill_light.w * fast::max(dot(n, v_59.fill_light.xyz), 0.0);
+    float edge = pow(fast::clamp(1.0 - dot(n, v), 0.0, 1.0), 3.0);
+    float rim = ((v_59.rim_light.w * fast::max(dot(n, v_59.rim_light.xyz), 0.0)) * 1.5) + (0.100000001490116119384765625 * edge);
+    float3 h = fast::normalize(v_59.key_light.xyz + v);
+    highlight = ((v_59.ambient.z * pow(fast::max(dot(n, h), 0.0), v_59.ambient.w)) * open) + ((0.039999999105930328369140625 * edge) * open);
+    return (albedo * (((sky * open) + key) + (fill * open))) + ((albedo * rim) * open);
+}
+
+static inline __attribute__((always_inline))
+float3 background_at(thread const float2& uv, constant Scene& v_59)
+{
+    return mix(v_59.background_bottom.xyz, v_59.background_top.xyz, float3(smoothstep(0.0, 1.0, uv.y)));
+}
+
+static inline __attribute__((always_inline))
+float fog_at(thread const float& _distance, constant Scene& v_59)
+{
+    return (0.7200000286102294921875 * v_59.fog.z) * fast::clamp((_distance - v_59.fog.x) / fast::max(v_59.fog.y - v_59.fog.x, 0.001000000047497451305389404296875), 0.0, 1.0);
+}
+
+static inline __attribute__((always_inline))
+float4 in_fog(thread const float3& colour, thread const float& alpha, thread const float& _distance, constant Scene& v_59, thread float4& gl_FragCoord)
+{
+    float2 uv = gl_FragCoord.xy * v_59.viewport.zw;
+    float2 param = uv;
+    float param_1 = _distance;
+    return float4(mix(colour, background_at(param, v_59) * alpha, float3(fog_at(param_1, v_59))), alpha);
+}
+
+fragment glass_surface_fragment_out glass_surface_fragment(glass_surface_fragment_in in [[stage_in]], constant Scene& v_59 [[buffer(0)]], constant Values& v_255 [[buffer(1)]], texture2d<float> opaque_depth [[texture(0)]], texture2d<float> last_depth [[texture(1)]], sampler opaque_depthSmplr [[sampler(0)]], sampler last_depthSmplr [[sampler(1)]], float4 gl_FragCoord [[position]])
+{
+    glass_surface_fragment_out out = {};
+    float param = gl_FragCoord.z;
+    peel(param, v_255, gl_FragCoord, opaque_depth, opaque_depthSmplr, last_depth, last_depthSmplr);
+    float3 n = fast::normalize(in.facing);
+    float3 param_1 = in.at;
+    float3 param_2;
+    float3 param_3;
+    sight(param_1, param_2, param_3, v_59);
+    float3 o = param_2;
+    float3 d = param_3;
+    float3 v = -d;
+    bool near = dot(n, v) > 0.0;
+    if (!near)
+    {
+        n = -n;
+    }
+    float edge = pow(1.0 - fast::clamp(dot(n, v), 0.0, 1.0), 2.2000000476837158203125);
+    float body = v_255.surface_colour.w;
+    float _391;
+    if (near)
+    {
+        _391 = mix(body, 1.0, 0.62000000476837158203125 * edge);
+    }
+    else
+    {
+        _391 = (body * 0.550000011920928955078125) + ((0.300000011920928955078125 * edge) * (1.0 - body));
+    }
+    float alpha = _391;
+    float3 param_4 = own_colour(v_255, in.paint);
+    float3 base = linear(param_4);
+    float3 param_5 = base;
+    float3 param_6 = n;
+    float3 param_7 = v;
+    float param_8 = 1.0;
+    float param_9;
+    float3 _424 = lit(param_5, param_6, param_7, param_8, param_9, v_59);
+    float highlight = param_9;
+    float3 c = _424;
+    c += ((((float3(0.25) + (base * 0.75)) * edge) * 0.4199999868869781494140625) * smoothstep(-0.4000000059604644775390625, 0.89999997615814208984375, dot(n, v_59.key_light.xyz)));
+    highlight *= (near ? 1.5 : 0.25);
+    float _466;
+    if (perspective(v_59))
+    {
+        _466 = length(in.at);
+    }
+    else
+    {
+        _466 = -in.at.z;
+    }
+    float3 param_10 = (c * alpha) + float3(highlight);
+    float param_11 = fast::clamp(alpha + (0.60000002384185791015625 * highlight), 0.0, 1.0);
+    float param_12 = _466;
+    out.out_colour = in_fog(param_10, param_11, param_12, v_59, gl_FragCoord);
+    return out;
+}
+
+//// halo_vertex
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct halo_vertex_out
+{
+    float3 at [[user(locn0)]];
+    float4 ball [[user(locn1)]];
+    float4 paint [[user(locn2)]];
+    float2 kind [[user(locn3)]];
+    float4 gl_Position [[position]];
+};
+
+struct halo_vertex_in
+{
+    float4 centre_radius [[attribute(0)]];
+    float4 colour [[attribute(1)]];
+    float4 extra [[attribute(2)]];
+};
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_15)
+{
+    return v_15.fog.w > 0.5;
+}
+
+vertex halo_vertex_out halo_vertex(halo_vertex_in in [[stage_in]], constant Scene& v_15 [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])
+{
+    halo_vertex_out out = {};
+    float3 c = (v_15.view * float4(in.centre_radius.xyz, 1.0)).xyz;
+    float r = in.centre_radius.w;
+    float2 q = (float2(float(int(gl_VertexIndex) & 1), float(int(gl_VertexIndex) >> 1)) * 2.0) - float2(1.0);
+    float3 u = float3(1.0, 0.0, 0.0);
+    float3 v = float3(0.0, 1.0, 0.0);
+    float s = r;
+    if (perspective(v_15))
+    {
+        float d = fast::max(length(c), 1.00010001659393310546875 * r);
+        float3 w = (-c) / float3(d);
+        u = fast::normalize(cross(select(float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), bool3(abs(w.y) < 0.980000019073486328125)), w));
+        v = cross(w, u);
+        s = (r * d) / sqrt(fast::max((d * d) - (r * r), 9.9999999392252902907785028219223e-09));
+    }
+    out.at = c + ((((u * q.x) + (v * q.y)) * s) * 1.0099999904632568359375);
+    out.ball = float4(c, r);
+    out.paint = in.colour;
+    out.kind = in.extra.xy;
+    out.gl_Position = v_15.projection * float4(out.at, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// halo_fragment
+//   values: int layer
+//   textures: 0 opaque_depth, 1 last_depth
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct Values
+{
+    int layer;
+};
+
+struct halo_fragment_out
+{
+    float4 out_colour [[color(0)]];
+    float gl_FragDepth [[depth(any)]];
+};
+
+struct halo_fragment_in
+{
+    float3 at [[user(locn0)]];
+    float4 ball [[user(locn1), flat]];
+    float4 paint [[user(locn2), flat]];
+};
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_41)
+{
+    return v_41.fog.w > 0.5;
+}
+
+static inline __attribute__((always_inline))
+void sight(thread const float3& p, thread float3& origin, thread float3& direction, constant Scene& v_41)
+{
+    if (perspective(v_41))
+    {
+        origin = float3(0.0);
+        direction = fast::normalize(p);
+    }
+    else
+    {
+        origin = float3(p.xy, 0.0);
+        direction = float3(0.0, 0.0, -1.0);
+    }
+}
+
+static inline __attribute__((always_inline))
+bool hit(thread float3& p, thread float3& n, constant Scene& v_41, thread float3& at, thread float4& ball)
+{
+    float3 param = at;
+    float3 param_1;
+    float3 param_2;
+    sight(param, param_1, param_2, v_41);
+    float3 o = param_1;
+    float3 d = param_2;
+    float3 c = ball.xyz - o;
+    float b = dot(c, d);
+    float3 off = c - (d * b);
+    float h = (ball.w * ball.w) - dot(off, off);
+    if (h < 0.0)
+    {
+        return false;
+    }
+    p = o + (d * (b - sqrt(h)));
+    n = (p - ball.xyz) / float3(ball.w);
+    return true;
+}
+
+static inline __attribute__((always_inline))
+float depth_of(thread const float3& p, constant Scene& v_41)
+{
+    float4 c = v_41.projection * float4(p, 1.0);
+    return fast::clamp(c.z / c.w, 0.0, 1.0);
+}
+
+static inline __attribute__((always_inline))
+void peel(thread const float& depth, thread float4& gl_FragCoord, texture2d<float> opaque_depth, sampler opaque_depthSmplr, constant Values& v_201, texture2d<float> last_depth, sampler last_depthSmplr)
+{
+    int2 px = int2(gl_FragCoord.xy);
+    if (depth >= opaque_depth.read(uint2(px), 0).x)
+    {
+        discard_fragment();
+    }
+    bool _205 = v_201.layer > 0;
+    bool _218;
+    if (_205)
+    {
+        _218 = depth <= (last_depth.read(uint2(px), 0).x + 1.0000000116860974230803549289703e-07);
+    }
+    else
+    {
+        _218 = _205;
+    }
+    if (_218)
+    {
+        discard_fragment();
+    }
+}
+
+static inline __attribute__((always_inline))
+float3 linear(thread const float3& c)
+{
+    return mix(c / float3(12.9200000762939453125), pow((c + float3(0.054999999701976776123046875)) / float3(1.05499994754791259765625), float3(2.400000095367431640625)), step(float3(0.040449999272823333740234375), c));
+}
+
+fragment halo_fragment_out halo_fragment(halo_fragment_in in [[stage_in]], constant Scene& v_41 [[buffer(0)]], constant Values& v_201 [[buffer(1)]], texture2d<float> opaque_depth [[texture(0)]], texture2d<float> last_depth [[texture(1)]], sampler opaque_depthSmplr [[sampler(0)]], sampler last_depthSmplr [[sampler(1)]], float4 gl_FragCoord [[position]])
+{
+    halo_fragment_out out = {};
+    float3 param;
+    float3 param_1;
+    bool _226 = hit(param, param_1, v_41, in.at, in.ball);
+    float3 p = param;
+    float3 n = param_1;
+    if (!_226)
+    {
+        discard_fragment();
+    }
+    float3 param_2 = p;
+    float depth = depth_of(param_2, v_41);
+    float param_3 = depth;
+    peel(param_3, gl_FragCoord, opaque_depth, opaque_depthSmplr, v_201, last_depth, last_depthSmplr);
+    out.gl_FragDepth = depth;
+    float3 param_4 = p;
+    float3 param_5;
+    float3 param_6;
+    sight(param_4, param_5, param_6, v_41);
+    float3 o = param_5;
+    float3 d = param_6;
+    float edge = pow(fast::clamp(1.0 + dot(n, d), 0.0, 1.0), 1.60000002384185791015625);
+    float alpha = fast::clamp(in.paint.w * (0.550000011920928955078125 + (1.2999999523162841796875 * edge)), 0.0, 1.0);
+    float3 param_7 = in.paint.xyz;
+    out.out_colour = float4((linear(param_7) * (0.75 + (0.5 * edge))) * alpha, alpha);
+    return out;
+}
+
+//// slice_vertex
+//   values: vec3 corners[4]
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct Values
+{
+    float3 corners[4];
+};
+
+struct slice_vertex_out
+{
+    float2 uv [[user(locn0)]];
+    float4 gl_Position [[position]];
+};
+
+vertex slice_vertex_out slice_vertex(constant Scene& _32 [[buffer(0)]], constant Values& _44 [[buffer(1)]], uint gl_VertexIndex [[vertex_id]])
+{
+    slice_vertex_out out = {};
+    out.uv = float2(float(int(gl_VertexIndex) & 1), float(int(gl_VertexIndex) >> 1));
+    out.gl_Position = (_32.projection * _32.view) * float4(_44.corners[int(gl_VertexIndex)], 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// slice_fragment
+//   values: int layer
+//   textures: 0 opaque_depth, 1 last_depth, 2 picture
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Values
+{
+    int layer;
+};
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct slice_fragment_out
+{
+    float4 out_colour [[color(0)]];
+};
+
+struct slice_fragment_in
+{
+    float2 uv [[user(locn0)]];
+};
+
+static inline __attribute__((always_inline))
+void peel(thread const float& depth, thread float4& gl_FragCoord, texture2d<float> opaque_depth, sampler opaque_depthSmplr, constant Values& v_70, texture2d<float> last_depth, sampler last_depthSmplr)
+{
+    int2 px = int2(gl_FragCoord.xy);
+    if (depth >= opaque_depth.read(uint2(px), 0).x)
+    {
+        discard_fragment();
+    }
+    bool _74 = v_70.layer > 0;
+    bool _87;
+    if (_74)
+    {
+        _87 = depth <= (last_depth.read(uint2(px), 0).x + 1.0000000116860974230803549289703e-07);
+    }
+    else
+    {
+        _87 = _74;
+    }
+    if (_87)
+    {
+        discard_fragment();
+    }
+}
+
+static inline __attribute__((always_inline))
+float3 linear(thread const float3& c)
+{
+    return mix(c / float3(12.9200000762939453125), pow((c + float3(0.054999999701976776123046875)) / float3(1.05499994754791259765625), float3(2.400000095367431640625)), step(float3(0.040449999272823333740234375), c));
+}
+
+fragment slice_fragment_out slice_fragment(slice_fragment_in in [[stage_in]], constant Values& v_70 [[buffer(1)]], texture2d<float> opaque_depth [[texture(0)]], texture2d<float> last_depth [[texture(1)]], texture2d<float> picture [[texture(2)]], sampler opaque_depthSmplr [[sampler(0)]], sampler last_depthSmplr [[sampler(1)]], sampler pictureSmplr [[sampler(2)]], float4 gl_FragCoord [[position]])
+{
+    slice_fragment_out out = {};
+    float param = gl_FragCoord.z;
+    peel(param, gl_FragCoord, opaque_depth, opaque_depthSmplr, v_70, last_depth, last_depthSmplr);
+    float4 c = picture.sample(pictureSmplr, in.uv);
+    float3 param_1 = c.xyz;
+    out.out_colour = float4(linear(param_1) * c.w, c.w);
+    return out;
+}
+
+//// occlusion_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct occlusion_vertex_out
+{
+    float2 uv [[user(locn0)]];
+    float4 gl_Position [[position]];
+};
+
+vertex occlusion_vertex_out occlusion_vertex(uint gl_VertexIndex [[vertex_id]])
+{
+    occlusion_vertex_out out = {};
+    float2 q = float2(float((int(gl_VertexIndex) << 1) & 2), float(int(gl_VertexIndex) & 2));
+    out.uv = q;
+    out.gl_Position = float4((q * 2.0) - float2(1.0), 0.0, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// occlusion_fragment
+//   values: int samples
+//   textures: 0 depth_map, 1 normal_map
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct Values
+{
+    int samples;
+};
+
+struct occlusion_fragment_out
+{
+    float4 out_open [[color(0)]];
+};
+
+struct occlusion_fragment_in
+{
+    float2 uv [[user(locn0)]];
+};
+
+static inline __attribute__((always_inline))
+float3 position_at(thread const float2& uv, thread const float& depth, constant Scene& v_24)
+{
+    float4 p = v_24.inverse_projection * float4((uv * 2.0) - float2(1.0), depth, 1.0);
+    return p.xyz / float3(p.w);
+}
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_24)
+{
+    return v_24.fog.w > 0.5;
+}
+
+fragment occlusion_fragment_out occlusion_fragment(occlusion_fragment_in in [[stage_in]], constant Scene& v_24 [[buffer(0)]], constant Values& _161 [[buffer(1)]], texture2d<float> depth_map [[texture(0)]], texture2d<float> normal_map [[texture(1)]], sampler depth_mapSmplr [[sampler(0)]], sampler normal_mapSmplr [[sampler(1)]], float4 gl_FragCoord [[position]])
+{
+    occlusion_fragment_out out = {};
+    float depth = depth_map.sample(depth_mapSmplr, in.uv).x;
+    if (depth >= 1.0)
+    {
+        out.out_open = float4(1.0);
+        return out;
+    }
+    float2 param = in.uv;
+    float param_1 = depth;
+    float3 p = position_at(param, param_1, v_24);
+    float3 n = normal_map.sample(normal_mapSmplr, in.uv).xyz;
+    float R = v_24.occlusion.x;
+    float _111;
+    if (perspective(v_24))
+    {
+        _111 = -p.z;
+    }
+    else
+    {
+        _111 = 1.0;
+    }
+    float reach = (((R * v_24.projection[1].y) * 0.5) * v_24.viewport.y) / _111;
+    reach = fast::min(reach, 0.25 * v_24.viewport.y);
+    float turn = 6.283185482025146484375 * fract((52.98291778564453125 * fract(dot(gl_FragCoord.xy, float2(0.067110560834407806396484375, 0.005837149918079376220703125)))) + (0.61803400516510009765625 * v_24.options.w));
+    float sum = 0.0;
+    float _227;
+    for (int i = 0; i < _161.samples; i++)
+    {
+        float a = (float(i) + 0.5) / float(_161.samples);
+        float angle = ((a * 6.283185482025146484375) * 7.0) + turn;
+        float2 q = in.uv + ((float2(cos(angle), sin(angle)) * (a * reach)) * v_24.viewport.zw);
+        float s = depth_map.sample(depth_mapSmplr, q, level(0.0)).x;
+        if (s >= 1.0)
+        {
+            continue;
+        }
+        float2 param_2 = q;
+        float param_3 = s;
+        float3 v = position_at(param_2, param_3, v_24) - p;
+        float vv = dot(v, v);
+        if (perspective(v_24))
+        {
+            _227 = (-p.z) * 0.0199999995529651641845703125;
+        }
+        else
+        {
+            _227 = 1.0;
+        }
+        float vn = dot(v, n) - (v_24.occlusion.y * _227);
+        float f = fast::max((R * R) - vv, 0.0);
+        sum += (((f * f) * f) * fast::max(vn / (0.0199999995529651641845703125 + vv), 0.0));
+    }
+    float open = fast::max(0.0, 1.0 - (((sum * 5.0) * 0.62000000476837158203125) / (pow(R, 6.0) * float(_161.samples))));
+    out.out_open = float4(pow(open, 1.25));
+    return out;
+}
+
+//// blur_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct blur_vertex_out
+{
+    float2 uv [[user(locn0)]];
+    float4 gl_Position [[position]];
+};
+
+vertex blur_vertex_out blur_vertex(uint gl_VertexIndex [[vertex_id]])
+{
+    blur_vertex_out out = {};
+    float2 q = float2(float((int(gl_VertexIndex) << 1) & 2), float(int(gl_VertexIndex) & 2));
+    out.uv = q;
+    out.gl_Position = float4((q * 2.0) - float2(1.0), 0.0, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// blur_fragment
+//   values: vec2 direction
+//   textures: 0 open_map, 1 depth_map
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct Values
+{
+    float2 direction;
+};
+
+struct blur_fragment_out
+{
+    float4 out_open [[color(0)]];
+};
+
+struct blur_fragment_in
+{
+    float2 uv [[user(locn0)]];
+};
+
+static inline __attribute__((always_inline))
+float3 position_at(thread const float2& uv, thread const float& depth, constant Scene& v_26)
+{
+    float4 p = v_26.inverse_projection * float4((uv * 2.0) - float2(1.0), depth, 1.0);
+    return p.xyz / float3(p.w);
+}
+
+static inline __attribute__((always_inline))
+float away(thread const float2& q, constant Scene& v_26, texture2d<float> depth_map, sampler depth_mapSmplr)
+{
+    float2 param = q;
+    float param_1 = depth_map.sample(depth_mapSmplr, q, level(0.0)).x;
+    return -position_at(param, param_1, v_26).z;
+}
+
+fragment blur_fragment_out blur_fragment(blur_fragment_in in [[stage_in]], constant Scene& v_26 [[buffer(0)]], constant Values& _98 [[buffer(1)]], texture2d<float> open_map [[texture(0)]], texture2d<float> depth_map [[texture(1)]], sampler open_mapSmplr [[sampler(0)]], sampler depth_mapSmplr [[sampler(1)]])
+{
+    blur_fragment_out out = {};
+    float2 param = in.uv;
+    float z = away(param, v_26, depth_map, depth_mapSmplr);
+    float sum = 0.0;
+    float weight = 0.0;
+    for (int i = -4; i <= 4; i++)
+    {
+        float2 q = in.uv + (((_98.direction * float(i)) * v_26.viewport.zw) * fast::max(1.0, 0.75 * v_26.options.z));
+        float2 param_1 = q;
+        float w = exp((-0.0900000035762786865234375) * float(i * i)) * fast::max(0.0, 1.0 - (abs(away(param_1, v_26, depth_map, depth_mapSmplr) - z) / (0.3499999940395355224609375 * v_26.occlusion.x)));
+        sum += (w * open_map.sample(open_mapSmplr, q, level(0.0)).x);
+        weight += w;
+    }
+    float _161;
+    if (weight > 0.0)
+    {
+        _161 = sum / weight;
+    }
+    else
+    {
+        _161 = open_map.sample(open_mapSmplr, in.uv).x;
+    }
+    out.out_open = float4(_161);
+    return out;
+}
+
+//// shade_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct shade_vertex_out
+{
+    float2 uv [[user(locn0)]];
+    float4 gl_Position [[position]];
+};
+
+vertex shade_vertex_out shade_vertex(uint gl_VertexIndex [[vertex_id]])
+{
+    shade_vertex_out out = {};
+    float2 q = float2(float((int(gl_VertexIndex) << 1) & 2), float(int(gl_VertexIndex) & 2));
+    out.uv = q;
+    out.gl_Position = float4((q * 2.0) - float2(1.0), 0.0, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// shade_fragment
+//   textures: 0 colour_map, 1 normal_map, 2 depth_map, 3 open_map
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct shade_fragment_out
+{
+    float4 out_colour [[color(0)]];
+};
+
+struct shade_fragment_in
+{
+    float2 uv [[user(locn0)]];
+};
+
+static inline __attribute__((always_inline))
+float3 background_at(thread const float2& uv, constant Scene& v_57)
+{
+    return mix(v_57.background_bottom.xyz, v_57.background_top.xyz, float3(smoothstep(0.0, 1.0, uv.y)));
+}
+
+static inline __attribute__((always_inline))
+float3 position_at(thread const float2& uv, thread const float& depth, constant Scene& v_57)
+{
+    float4 p = v_57.inverse_projection * float4((uv * 2.0) - float2(1.0), depth, 1.0);
+    return p.xyz / float3(p.w);
+}
+
+static inline __attribute__((always_inline))
+bool perspective(constant Scene& v_57)
+{
+    return v_57.fog.w > 0.5;
+}
+
+static inline __attribute__((always_inline))
+void sight(thread const float3& p, thread float3& origin, thread float3& direction, constant Scene& v_57)
+{
+    if (perspective(v_57))
+    {
+        origin = float3(0.0);
+        direction = fast::normalize(p);
+    }
+    else
+    {
+        origin = float3(p.xy, 0.0);
+        direction = float3(0.0, 0.0, -1.0);
+    }
+}
+
+static inline __attribute__((always_inline))
+float3 linear(thread const float3& c)
+{
+    return mix(c / float3(12.9200000762939453125), pow((c + float3(0.054999999701976776123046875)) / float3(1.05499994754791259765625), float3(2.400000095367431640625)), step(float3(0.040449999272823333740234375), c));
+}
+
+static inline __attribute__((always_inline))
+float3 lit(thread const float3& albedo, thread const float3& n, thread const float3& v, thread const float& open, thread float& highlight, constant Scene& v_57)
+{
+    float sky = mix(v_57.ambient.y, v_57.ambient.x, (0.5 * n.y) + 0.5);
+    float key = (v_57.key_light.w * fast::max(dot(n, v_57.key_light.xyz), 0.0)) * mix(0.550000011920928955078125, 1.0, open);
+    float fill = v_57.fill_light.w * fast::max(dot(n, v_57.fill_light.xyz), 0.0);
+    float edge = pow(fast::clamp(1.0 - dot(n, v), 0.0, 1.0), 3.0);
+    float rim = ((v_57.rim_light.w * fast::max(dot(n, v_57.rim_light.xyz), 0.0)) * 1.5) + (0.100000001490116119384765625 * edge);
+    float3 h = fast::normalize(v_57.key_light.xyz + v);
+    highlight = ((v_57.ambient.z * pow(fast::max(dot(n, h), 0.0), v_57.ambient.w)) * open) + ((0.039999999105930328369140625 * edge) * open);
+    return (albedo * (((sky * open) + key) + (fill * open))) + ((albedo * rim) * open);
+}
+
+static inline __attribute__((always_inline))
+float line_at(thread const float2& q, thread const float& z, thread const float& tag, constant Scene& v_57, texture2d<float> depth_map, sampler depth_mapSmplr, texture2d<float> normal_map, sampler normal_mapSmplr)
+{
+    float depth = depth_map.sample(depth_mapSmplr, q, level(0.0)).x;
+    if (depth >= 1.0)
+    {
+        return 1.0;
+    }
+    float2 param = q;
+    float param_1 = depth;
+    float other = -position_at(param, param_1, v_57).z;
+    float t = normal_map.sample(normal_mapSmplr, q, level(0.0)).w;
+    bool _312 = abs(t - tag) > 0.5;
+    bool _320;
+    if (_312)
+    {
+        _320 = other > (z - 0.0500000007450580596923828125);
+    }
+    else
+    {
+        _320 = _312;
+    }
+    return fast::max(step(0.3499999940395355224609375, other - z), float(_320));
+}
+
+static inline __attribute__((always_inline))
+float fog_at(thread const float& _distance, constant Scene& v_57)
+{
+    return (0.7200000286102294921875 * v_57.fog.z) * fast::clamp((_distance - v_57.fog.x) / fast::max(v_57.fog.y - v_57.fog.x, 0.001000000047497451305389404296875), 0.0, 1.0);
+}
+
+fragment shade_fragment_out shade_fragment(shade_fragment_in in [[stage_in]], constant Scene& v_57 [[buffer(0)]], texture2d<float> colour_map [[texture(0)]], texture2d<float> normal_map [[texture(1)]], texture2d<float> depth_map [[texture(2)]], texture2d<float> open_map [[texture(3)]], sampler colour_mapSmplr [[sampler(0)]], sampler normal_mapSmplr [[sampler(1)]], sampler depth_mapSmplr [[sampler(2)]], sampler open_mapSmplr [[sampler(3)]])
+{
+    shade_fragment_out out = {};
+    float depth = depth_map.sample(depth_mapSmplr, in.uv).x;
+    float2 param = in.uv;
+    float3 back = background_at(param, v_57);
+    if (depth >= 1.0)
+    {
+        out.out_colour = float4(back, 1.0) * v_57.background_top.w;
+        return out;
+    }
+    float2 param_1 = in.uv;
+    float param_2 = depth;
+    float3 p = position_at(param_1, param_2, v_57);
+    float3 param_3 = p;
+    float3 param_4;
+    float3 param_5;
+    sight(param_3, param_4, param_5, v_57);
+    float3 o = param_4;
+    float3 d = param_5;
+    float4 c = colour_map.sample(colour_mapSmplr, in.uv);
+    float4 nt = normal_map.sample(normal_mapSmplr, in.uv);
+    float3 n = fast::normalize(nt.xyz);
+    float3 param_6 = c.xyz;
+    float3 albedo = linear(param_6);
+    float open = mix(1.0, open_map.sample(open_mapSmplr, in.uv).x, v_57.options.x);
+    float3 param_7 = albedo;
+    float3 param_8 = n;
+    float3 param_9 = -d;
+    float param_10 = open;
+    float param_11;
+    float3 _406 = lit(param_7, param_8, param_9, param_10, param_11, v_57);
+    float highlight = param_11;
+    float3 light = _406 + float3(highlight * (1.0 - c.w));
+    light = mix(light, albedo, float3(c.w));
+    if (v_57.options.y > 0.5)
+    {
+        float2 px = (v_57.viewport.zw * 0.89999997615814208984375) * fast::max(v_57.options.z, 1.0);
+        float z = -p.z;
+        float l = 0.0;
+        for (int k = 0; k < 8; k++)
+        {
+            float a = 0.785398185253143310546875 * float(k);
+            float2 param_12 = in.uv + (px * float2(cos(a), sin(a)));
+            float param_13 = z;
+            float param_14 = nt.w;
+            l += line_at(param_12, param_13, param_14, v_57, depth_map, depth_mapSmplr, normal_map, normal_mapSmplr);
+        }
+        light *= (1.0 - (0.920000016689300537109375 * fast::clamp(l / 3.0, 0.0, 1.0)));
+    }
+    float _488;
+    if (perspective(v_57))
+    {
+        _488 = length(p);
+    }
+    else
+    {
+        _488 = -p.z;
+    }
+    float _distance = _488;
+    float param_15 = _distance;
+    out.out_colour = float4(mix(light, back, float3(fog_at(param_15, v_57))), 1.0);
+    return out;
+}
+
+//// copy_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct copy_vertex_out
+{
+    float2 uv [[user(locn0)]];
+    float4 gl_Position [[position]];
+};
+
+vertex copy_vertex_out copy_vertex(uint gl_VertexIndex [[vertex_id]])
+{
+    copy_vertex_out out = {};
+    float2 q = float2(float((int(gl_VertexIndex) << 1) & 2), float(int(gl_VertexIndex) & 2));
+    out.uv = q;
+    out.gl_Position = float4((q * 2.0) - float2(1.0), 0.0, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// copy_fragment
+//   textures: 0 picture
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct copy_fragment_out
+{
+    float4 out_colour [[color(0)]];
+};
+
+fragment copy_fragment_out copy_fragment(texture2d<float> picture [[texture(0)]], sampler pictureSmplr [[sampler(0)]], float4 gl_FragCoord [[position]])
+{
+    copy_fragment_out out = {};
+    float4 c = picture.read(uint2(int2(gl_FragCoord.xy)), 0);
+    bool _30 = any(isnan(c));
+    bool _37;
+    if (!_30)
+    {
+        _37 = any(isinf(c));
+    }
+    else
+    {
+        _37 = _30;
+    }
+    if (_37)
+    {
+        discard_fragment();
+    }
+    out.out_colour = c;
+    return out;
+}
+
+//// present_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct present_vertex_out
+{
+    float2 uv [[user(locn0)]];
+    float4 gl_Position [[position]];
+};
+
+vertex present_vertex_out present_vertex(uint gl_VertexIndex [[vertex_id]])
+{
+    present_vertex_out out = {};
+    float2 q = float2(float((int(gl_VertexIndex) << 1) & 2), float(int(gl_VertexIndex) & 2));
+    out.uv = q;
+    out.gl_Position = float4((q * 2.0) - float2(1.0), 0.0, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// present_fragment
+//   values: bool smooth_edges
+//   textures: 0 picture
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Values
+{
+    uint smooth_edges;
+};
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct present_fragment_out
+{
+    float4 out_colour [[color(0)]];
+};
+
+struct present_fragment_in
+{
+    float2 uv [[user(locn0)]];
+};
+
+static inline __attribute__((always_inline))
+float3 srgb(thread float3& c)
+{
+    c = fast::clamp(c, float3(0.0), float3(1.0));
+    return mix(c * 12.9200000762939453125, (pow(c, float3(0.4166666567325592041015625)) * 1.05499994754791259765625) - float3(0.054999999701976776123046875), step(float3(0.003130800090730190277099609375), c));
+}
+
+static inline __attribute__((always_inline))
+float4 at_screen(thread const float2& q, texture2d<float> picture, sampler pictureSmplr)
+{
+    float4 c = picture.sample(pictureSmplr, q, level(0.0));
+    float3 _65;
+    if (c.w > 0.0)
+    {
+        _65 = c.xyz / float3(c.w);
+    }
+    else
+    {
+        _65 = c.xyz;
+    }
+    float3 param = _65;
+    float3 _79 = srgb(param);
+    return float4(_79, c.w);
+}
+
+static inline __attribute__((always_inline))
+float luma(thread const float4& c)
+{
+    return dot(c.xyz, float3(0.2989999949932098388671875, 0.58700001239776611328125, 0.114000000059604644775390625)) * c.w;
+}
+
+fragment present_fragment_out present_fragment(present_fragment_in in [[stage_in]], constant Scene& _122 [[buffer(0)]], constant Values& _108 [[buffer(1)]], texture2d<float> picture [[texture(0)]], sampler pictureSmplr [[sampler(0)]], float4 gl_FragCoord [[position]])
+{
+    present_fragment_out out = {};
+    float2 param = in.uv;
+    float4 c = at_screen(param, picture, pictureSmplr);
+    if (_108.smooth_edges != 0u)
+    {
+        float2 px = _122.viewport.zw;
+        float4 param_1 = c;
+        float m = luma(param_1);
+        float2 param_2 = in.uv + (float2(-1.0) * px);
+        float4 param_3 = at_screen(param_2, picture, pictureSmplr);
+        float a = luma(param_3);
+        float2 param_4 = in.uv + (float2(1.0, -1.0) * px);
+        float4 param_5 = at_screen(param_4, picture, pictureSmplr);
+        float b = luma(param_5);
+        float2 param_6 = in.uv + (float2(-1.0, 1.0) * px);
+        float4 param_7 = at_screen(param_6, picture, pictureSmplr);
+        float e = luma(param_7);
+        float2 param_8 = in.uv + (float2(1.0) * px);
+        float4 param_9 = at_screen(param_8, picture, pictureSmplr);
+        float f = luma(param_9);
+        float lo = fast::min(m, fast::min(fast::min(a, b), fast::min(e, f)));
+        float hi = fast::max(m, fast::max(fast::max(a, b), fast::max(e, f)));
+        if ((hi - lo) > fast::max(0.039999999105930328369140625, 0.119999997317790985107421875 * hi))
+        {
+            float2 dir = float2(-((a + b) - (e + f)), (a + e) - (b + f));
+            float reduce = fast::max((((a + b) + e) + f) * 0.03125, 0.0078125);
+            dir = fast::clamp(dir / float2(fast::min(abs(dir.x), abs(dir.y)) + reduce), float2(-8.0), float2(8.0)) * px;
+            float2 param_10 = in.uv - (dir / float2(6.0));
+            float2 param_11 = in.uv + (dir / float2(6.0));
+            float4 A = (at_screen(param_10, picture, pictureSmplr) + at_screen(param_11, picture, pictureSmplr)) * 0.5;
+            float2 param_12 = in.uv - (dir * 0.5);
+            float2 param_13 = in.uv + (dir * 0.5);
+            float4 B = (A * 0.5) + ((at_screen(param_12, picture, pictureSmplr) + at_screen(param_13, picture, pictureSmplr)) * 0.25);
+            float4 param_14 = B;
+            float l = luma(param_14);
+            c = select(B, A, bool4((l < lo) || (l > hi)));
+        }
+    }
+    float _noise = fract(52.98291778564453125 * fract(dot(gl_FragCoord.xy, float2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5;
+    out.out_colour = float4((c.xyz + float3(_noise / 255.0)) * c.w, c.w);
+    return out;
+}
+
+//// line_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct line_vertex_out
+{
+    float2 at [[user(locn0)]];
+    float4 segment [[user(locn1)]];
+    float half_width [[user(locn2)]];
+    float4 paint [[user(locn3)]];
+    float4 gl_Position [[position]];
+};
+
+struct line_vertex_in
+{
+    float4 ends [[attribute(0)]];
+    float4 width [[attribute(1)]];
+    float4 colour [[attribute(2)]];
+};
+
+vertex line_vertex_out line_vertex(line_vertex_in in [[stage_in]], constant Scene& _16 [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])
+{
+    line_vertex_out out = {};
+    float4 e = in.ends * _16.options.z;
+    float w = (0.5 * in.width.x) * _16.options.z;
+    float2 d = e.zw - e.xy;
+    float l = length(d);
+    float2 _53;
+    if (l > 0.001000000047497451305389404296875)
+    {
+        _53 = d / float2(l);
+    }
+    else
+    {
+        _53 = float2(1.0, 0.0);
+    }
+    float2 u = _53;
+    float2 v = float2(-u.y, u.x);
+    float2 q = float2(float(int(gl_VertexIndex) & 1), float(int(gl_VertexIndex) >> 1));
+    out.at = (e.xy + (u * mix((-w) - 2.0, (l + w) + 2.0, q.x))) + (v * mix((-w) - 2.0, w + 2.0, q.y));
+    out.segment = e;
+    out.half_width = w;
+    out.paint = in.colour;
+    out.gl_Position = float4(((2.0 * out.at.x) * _16.viewport.z) - 1.0, 1.0 - ((2.0 * out.at.y) * _16.viewport.w), 0.0, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// line_fragment
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct line_fragment_out
+{
+    float4 out_colour [[color(0)]];
+};
+
+struct line_fragment_in
+{
+    float2 at [[user(locn0)]];
+    float4 segment [[user(locn1), flat]];
+    float half_width [[user(locn2), flat]];
+    float4 paint [[user(locn3), flat]];
+};
+
+fragment line_fragment_out line_fragment(line_fragment_in in [[stage_in]])
+{
+    line_fragment_out out = {};
+    float2 d = in.segment.zw - in.segment.xy;
+    float2 p = in.at - in.segment.xy;
+    float t = fast::clamp(dot(p, d) / fast::max(dot(d, d), 9.9999999747524270787835121154785e-07), 0.0, 1.0);
+    float a = fast::clamp((in.half_width + 0.5) - length(p - (d * t)), 0.0, 1.0) * in.paint.w;
+    out.out_colour = float4(in.paint.xyz * a, a);
+    return out;
+}
+
+//// text_vertex
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct text_vertex_out
+{
+    float2 uv [[user(locn0)]];
+    float strength [[user(locn1)]];
+    float4 gl_Position [[position]];
+};
+
+struct text_vertex_in
+{
+    float4 place [[attribute(0)]];
+    float opacity [[attribute(1)]];
+};
+
+vertex text_vertex_out text_vertex(text_vertex_in in [[stage_in]], constant Scene& _36 [[buffer(0)]])
+{
+    text_vertex_out out = {};
+    out.uv = in.place.zw;
+    out.strength = in.opacity;
+    out.gl_Position = float4(((2.0 * in.place.x) * _36.viewport.z) - 1.0, 1.0 - ((2.0 * in.place.y) * _36.viewport.w), 0.0, 1.0);
+    out.gl_Position.y = -(out.gl_Position.y);    // Invert Y-axis for Metal
+    return out;
+}
+
+//// text_fragment
+//   textures: 0 letters
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct Scene
+{
+    float4x4 view;
+    float4x4 projection;
+    float4x4 inverse_projection;
+    float4 background_top;
+    float4 background_bottom;
+    float4 key_light;
+    float4 fill_light;
+    float4 rim_light;
+    float4 ambient;
+    float4 fog;
+    float4 viewport;
+    float4 options;
+    float4 occlusion;
+};
+
+struct text_fragment_out
+{
+    float4 out_colour [[color(0)]];
+};
+
+struct text_fragment_in
+{
+    float2 uv [[user(locn0)]];
+    float strength [[user(locn1), flat]];
+};
+
+fragment text_fragment_out text_fragment(text_fragment_in in [[stage_in]], texture2d<float> letters [[texture(0)]], sampler lettersSmplr [[sampler(0)]])
+{
+    text_fragment_out out = {};
+    out.out_colour = letters.sample(lettersSmplr, in.uv) * in.strength;
+    return out;
+}

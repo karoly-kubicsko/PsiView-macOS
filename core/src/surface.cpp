@@ -229,6 +229,7 @@ Mesh marching_cubes(const std::vector<float>& f, const Grid& g, double level, do
 // ------------------------------------------------------------------------------------- survey
 
 Survey::Survey(const Field& field, const Task* task) {
+    if (field.slow) return;   // minutes for a potential, and nobody asks for its isosurfaces
     Box box = field.extent(field.measure == Field::Measure::square ? 3e-4 : 1e-6);
     if (box.empty()) {
         box.add({-1, -1, -1});

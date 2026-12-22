@@ -103,7 +103,7 @@ char* pv_document_json(const pv_document* doc) {
         json atoms = json::array();
         for (std::size_t i = 0; i < d.atoms.size(); ++i) {
             const Vec3 r = d.positions[i] * kBohrInAngstrom;
-            atoms.push_back({{"symbol", d.symbol(i)}, {"Z", d.atoms[i].Z}, {"name", d.atoms[i].label}, {"x", r.x}, {"y", r.y}, {"z", r.z}, {"charge", value(d.atoms[i].charge)}});
+            atoms.push_back({{"symbol", d.symbol(i)}, {"Z", d.atoms[i].Z}, {"name", d.atom_name(i)}, {"x", r.x}, {"y", r.y}, {"z", r.z}, {"charge", value(d.atoms[i].charge)}});
         }
         j["atoms"] = std::move(atoms);
         json properties = json::array();
@@ -257,8 +257,9 @@ char* pv_field_cube(const pv_document* d, const pv_field* f, int max_points, con
     if (!d || !f) return nullptr;
     return guarded(nullptr, [&]() -> char* {
         Box box = f->f->survey.region(f->f->field->measure == Field::Measure::square ? 2e-3 : 1e-4);
+        const bool unknown = box.empty();
         for (const Vec3& p : d->d->positions) box.add(p);
-        box.grow(1.5);
+        box.grow(unknown ? 6 : 1.5);
         const Vec3 s = box.size();
         const double step = std::cbrt(s.x * s.y * s.z / std::max(max_points, 8000));
         const Grid g = Grid::over(box, step);
@@ -266,20 +267,18 @@ char* pv_field_cube(const pv_document* d, const pv_field* f, int max_points, con
     });
 }
 
-char* pv_surface_obj(const pv_surface* s, int palette, const char* mtl_name, char** mtl) {
+char* pv_surface_obj(const pv_surface* s, int palette, bool swap_colours, double paint_range) {
     if (!s) return nullptr;
     return guarded(nullptr, [&]() -> char* {
         const Palette& p = palettes()[std::min(idx(std::max(palette, 0)), palettes().size() - 1)];
-        std::string materials;
-        const std::string obj = write_obj({{"positive", &s->s->positive, p.positive}, {"negative", &s->s->negative, p.negative}}, mtl_name ? mtl_name : "surface.mtl", materials);
-        if (mtl) *mtl = copy(materials);
-        return copy(obj);
+        return copy(write_obj({{"positive", &s->s->positive, swap_colours ? p.negative : p.positive}, {"negative", &s->s->negative, swap_colours ? p.positive : p.negative}}, paint_range));
     });
 }
 
 // ---------------------------------------------------------------------------------------------- the viewer
 
 pv_viewer* pv_viewer_create(void) { return new pv_viewer; }
+pv_viewer* pv_viewer_copy(const pv_viewer* v) { return v ? new pv_viewer{v->v} : nullptr; }
 void pv_viewer_free(pv_viewer* v) { delete v; }
 void pv_viewer_set_document(pv_viewer* v, const pv_document* d) { v->v.set_document(d ? d->d : nullptr); }
 
@@ -352,6 +351,8 @@ void pv_viewer_play_mode(pv_viewer* v, bool on) { v->v.play_mode(on); }
 void pv_viewer_set_amplitude(pv_viewer* v, double a) { v->v.set_amplitude(a); }
 void pv_viewer_set_arrows(pv_viewer* v, bool on) { v->v.set_arrows(on); }
 bool pv_viewer_playing(const pv_viewer* v) { return v->v.playing(); }
+int pv_viewer_sequence(const pv_viewer* v) { return v->v.sequence(); }
+int pv_viewer_mode(const pv_viewer* v) { return v->v.mode(); }
 int pv_viewer_frame(const pv_viewer* v) { return v->v.frame(); }
 double pv_viewer_position(const pv_viewer* v) { return v->v.position(); }
 
@@ -390,6 +391,10 @@ void pv_viewer_look_along(pv_viewer* v, int axis, bool behind) { v->v.look_along
 void pv_viewer_set_turning(pv_viewer* v, bool on) { v->v.set_turning(on); }
 
 int pv_viewer_atom_at(const pv_viewer* v, double x, double y) { return v->v.atom_at(x, y); }
+bool pv_viewer_project_atom(const pv_viewer* v, int atom, double* x, double* y) {
+    const std::vector<Vec3>& p = v->v.positions();
+    return atom >= 0 && idx(atom) < p.size() && v->v.camera().project(p[idx(atom)], v->v.viewport(), *x, *y);
+}
 void pv_viewer_click(pv_viewer* v, double x, double y) { v->v.click(x, y); }
 void pv_viewer_hover(pv_viewer* v, double x, double y) { v->v.hover(x, y); }
 void pv_viewer_select(pv_viewer* v, const int* atoms, int count) { v->v.select(std::vector<int>(atoms, atoms + std::max(count, 0))); }

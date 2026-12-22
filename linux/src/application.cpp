@@ -175,7 +175,7 @@ void Application::startup() {
     keys("win.look::y", {"y"});
     keys("win.look::z", {"z"});
     keys("win.side-panel", {"F9"});
-    keys("win.inspector", {"F10"});
+    keys("win.inspector", {"<Shift>F9"});   // F10 is the main menu
     keys("win.next", {"period"});
     keys("win.previous", {"comma"});
     keys("win.play", {"space"});

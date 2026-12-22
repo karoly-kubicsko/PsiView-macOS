@@ -95,7 +95,7 @@ void Window::build_header() {
         return b;
     };
     side_button_ = toggle("sidebar-show-symbolic", "Side panel (F9)", "win.side-panel");
-    inspector_button_ = toggle("sidebar-show-right-symbolic", "Inspector (F10)", "win.inspector");
+    inspector_button_ = toggle("sidebar-show-right-symbolic", "Inspector (Shift+F9)", "win.inspector");
 
     GMenu* view = g_menu_new();
     GMenu* along = g_menu_new();
@@ -702,7 +702,7 @@ void Window::add_actions() {
         "<child><object class='GtkShortcutsShortcut'><property name='title'>Reset the view</property><property name='accelerator'>&lt;Control&gt;0</property></object></child>"
         "<child><object class='GtkShortcutsShortcut'><property name='title'>Along x, y, z</property><property name='accelerator'>x y z</property></object></child>"
         "<child><object class='GtkShortcutsShortcut'><property name='title'>Side panel</property><property name='accelerator'>F9</property></object></child>"
-        "<child><object class='GtkShortcutsShortcut'><property name='title'>Inspector</property><property name='accelerator'>F10</property></object></child></object></child>"
+        "<child><object class='GtkShortcutsShortcut'><property name='title'>Inspector</property><property name='accelerator'>&lt;Shift&gt;F9</property></object></child></object></child>"
         "<child><object class='GtkShortcutsGroup'><property name='title'>Pointer</property>"
         "<child><object class='GtkShortcutsShortcut'><property name='title'>Turn</property><property name='subtitle'>Drag; with Alt about the line of sight</property></object></child>"
         "<child><object class='GtkShortcutsShortcut'><property name='title'>Move</property><property name='subtitle'>Shift and drag, or drag with the right button</property></object></child>"

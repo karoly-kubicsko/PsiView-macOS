@@ -1,0 +1,82 @@
+// uitool: what the smoke test (smoke.sh) needs to look at ΨView and to use it, with the accessibility interface of macOS.
+//
+//   uitool mode WIDTH HEIGHT     the screen mode nearest to this size
+//   uitool text                  every text in ΨView's windows: values, titles, descriptions; one per line
+//   uitool press NAME            presses the first control with this title or description
+//   uitool windows               the number of windows
+//
+// Exit status: 0 done, 1 not found, 2 usage, 3 ΨView does not run, 4 not allowed to use the accessibility interface.
+
+import AppKit
+import ApplicationServices
+
+func die(_ message: String, _ status: Int32) -> Never {
+    FileHandle.standardError.write(Data(("uitool: " + message + "\n").utf8))
+    exit(status)
+}
+
+let arguments = CommandLine.arguments
+guard arguments.count > 1 else { die("mode, text, press or windows", 2) }
+
+if arguments[1] == "mode", arguments.count == 4, let width = Int(arguments[2]), let height = Int(arguments[3]) {
+    let display = CGMainDisplayID()
+    let modes = (CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode]) ?? []
+    print("modes:", Set(modes.map { "\($0.width)x\($0.height)" }).sorted().joined(separator: " "))
+    guard let best = modes.min(by: { abs($0.width - width) + abs($0.height - height) < abs($1.width - width) + abs($1.height - height) }) else { die("no modes", 1) }
+    var configuration: CGDisplayConfigRef?
+    CGBeginDisplayConfiguration(&configuration)
+    CGConfigureDisplayWithDisplayMode(configuration, display, best, nil)
+    let result = CGCompleteDisplayConfiguration(configuration, .permanently)
+    print("chosen: \(best.width)x\(best.height), \(result == .success ? "set" : "refused")")
+    exit(0)
+}
+
+guard AXIsProcessTrusted() else { die("not allowed to use the accessibility interface", 4) }
+guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "org.psilab.PsiView").first else { die("ΨView does not run", 3) }
+let root = AXUIElementCreateApplication(app.processIdentifier)
+
+func attribute(_ e: AXUIElement, _ name: String) -> AnyObject? {
+    var value: AnyObject?
+    return AXUIElementCopyAttributeValue(e, name as CFString, &value) == .success ? value : nil
+}
+func string(_ e: AXUIElement, _ name: String) -> String { (attribute(e, name) as? String) ?? "" }
+func children(_ e: AXUIElement) -> [AXUIElement] { (attribute(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
+
+/// Depth first; false stops
+@discardableResult
+func walk(_ e: AXUIElement, _ depth: Int = 0, _ visit: (AXUIElement) -> Bool) -> Bool {
+    guard depth < 60, visit(e) else { return false }
+    for child in children(e) where !walk(child, depth + 1, visit) { return false }
+    return true
+}
+
+let windows = (attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+switch arguments[1] {
+case "windows":
+    print(windows.count)
+case "text":
+    var seen = Set<String>()
+    for window in windows {
+        walk(window) { e in
+            for name in [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute] {
+                let s = string(e, name)
+                if !s.isEmpty, seen.insert(s).inserted { print(s) }
+            }
+            return true
+        }
+    }
+    exit(seen.isEmpty ? 1 : 0)
+case "press" where arguments.count == 3:
+    var found = false
+    for window in windows where !found {
+        walk(window) { e in
+            guard [string(e, kAXTitleAttribute), string(e, kAXDescriptionAttribute), string(e, kAXIdentifierAttribute)].contains(arguments[2]) else { return true }
+            guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else { return true }
+            found = true
+            return false
+        }
+    }
+    if !found { die("no control named \(arguments[2]) can be pressed", 1) }
+default:
+    die("mode, text, press or windows", 2)
+}

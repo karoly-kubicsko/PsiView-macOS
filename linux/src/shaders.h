@@ -1,5 +1,5 @@
-// The shaders of the OpenGL renderer (GLSL 3.30). The Metal shaders of the macOS application
-// (macos/PsiView/Shaders/PsiView.metal) are their counterpart: the same steps, the same constants.
+// The shaders of both renderers: OpenGL on Linux compiles them as they are (GLSL 3.30), for Metal on macOS they are
+// translated by macos/tools/translate_shaders.py, which has to be run after every change (a test reminds of it).
 #pragma once
 
 namespace shaders {
@@ -36,15 +36,26 @@ void sight(vec3 p, out vec3 origin, out vec3 direction) {
     }
 }
 
+// Metal's depth runs from 0 to 1 after the projection too, OpenGL's from -1
+#ifdef ZERO_TO_ONE
+float depth_of(vec3 p) {
+    vec4 c = projection * vec4(p, 1.0);
+    return clamp(c.z / c.w, 0.0, 1.0);
+}
+vec3 position_at(vec2 uv, float depth) {
+    vec4 p = inverse_projection * vec4(2.0 * uv - 1.0, depth, 1.0);
+    return p.xyz / p.w;
+}
+#else
 float depth_of(vec3 p) {
     vec4 c = projection * vec4(p, 1.0);
     return clamp(0.5 * c.z / c.w + 0.5, 0.0, 1.0);
 }
-
 vec3 position_at(vec2 uv, float depth) {
     vec4 p = inverse_projection * vec4(2.0 * vec3(uv, depth) - 1.0, 1.0);
     return p.xyz / p.w;
 }
+#endif
 
 vec3 background_at(vec2 uv) { return mix(background_bottom.rgb, background_top.rgb, smoothstep(0.0, 1.0, uv.y)); }
 

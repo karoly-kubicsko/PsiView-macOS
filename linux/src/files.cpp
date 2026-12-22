@@ -283,10 +283,10 @@ void Window::export_obj() {
         return;
     }
     const Palette p = palettes()[static_cast<std::size_t>(app_.style.palette)];
-    const std::string mtl = stem() + ".mtl";
+    const bool swap = app_.style.swap_colours;
+    const double range = choice_ && choice_->kind == FieldKind::potential ? paint_range_ : 0;
     save_text("Export the Surface as OBJ", stem() + ".obj", [=] {
-        std::string materials;
-        return write_obj({{"positive", &s->positive, p.positive}, {"negative", &s->negative, p.negative}}, mtl, materials);
+        return write_obj({{"positive", &s->positive, swap ? p.negative : p.positive}, {"negative", &s->negative, swap ? p.positive : p.negative}}, range);
     });
 }
 

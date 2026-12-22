@@ -18,12 +18,13 @@ std::string write_xyz(const Document& d, const Sequence& s);
 std::string write_cube(const Document& d, const std::vector<Vec3>& positions, const Grid& grid, const std::vector<float>& values,
                        const std::string& title, int orbital = 0);
 
-// Surfaces for other programs (Blender, 3D printing), in ångström: Wavefront OBJ with the materials in `mtl`.
+// Surfaces for other programs (Blender, MeshLab, 3D printing), in ångström: Wavefront OBJ with a colour at every vertex, of
+// a painted surface that of its value (`paint_range`: the value of the full colour).
 struct NamedMesh {
     std::string name;
     const Mesh* mesh = nullptr;
     Colour colour;
 };
-std::string write_obj(const std::vector<NamedMesh>& meshes, const std::string& mtl_name, std::string& mtl);
+std::string write_obj(const std::vector<NamedMesh>& meshes, double paint_range = 0);
 
 }  // namespace psiview

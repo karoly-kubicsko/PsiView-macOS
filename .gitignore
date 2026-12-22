@@ -10,6 +10,7 @@ __pycache__/
 # Xcode; the project is generated from macos/project.yml
 macos/PsiView.xcodeproj/
 macos/PsiView.entitlements
+macos/PsiView-Info.plist
 DerivedData/
 xcuserdata/
 *.xcuserstate

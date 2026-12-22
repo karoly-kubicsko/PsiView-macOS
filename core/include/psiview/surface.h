@@ -28,6 +28,7 @@ Mesh marching_cubes(const std::vector<float>& f, const Grid& g, double level, do
 // relates isovalues to the share of the density they enclose.
 class Survey {
 public:
+    // Of a slow field nothing is sampled: nothing is known of it (0, NaN, an empty box).
     explicit Survey(const Field& field, const Task* task = nullptr);
 
     double largest() const { return largest_; }                 // |f| on the coarse grid

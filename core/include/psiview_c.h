@@ -101,8 +101,8 @@ char* pv_slice_note(const pv_slice* s, double level);
 
 /* A field as a Gaussian cube file. */
 char* pv_field_cube(const pv_document* d, const pv_field* f, int max_points, const char* title, int orbital, pv_task* task);
-/* Surfaces as a Wavefront OBJ file; the text of the material file in *mtl. */
-char* pv_surface_obj(const pv_surface* s, int palette, const char* mtl_name, char** mtl);
+/* Surfaces as a Wavefront OBJ file with a colour at every vertex; `paint_range`: of a painted surface, else 0. */
+char* pv_surface_obj(const pv_surface* s, int palette, bool swap_colours, double paint_range);
 
 /* ---- the viewer --------------------------------------------------------------------------------------------------- */
 
@@ -117,6 +117,8 @@ typedef struct pv_style {
 } pv_style;
 
 pv_viewer* pv_viewer_create(void);
+/* Another viewer that shows the same, for a picture of another shape or size. */
+pv_viewer* pv_viewer_copy(const pv_viewer* v);
 void pv_viewer_free(pv_viewer* v);
 /* The viewer keeps the document alive. */
 void pv_viewer_set_document(pv_viewer* v, const pv_document* d);
@@ -137,6 +139,8 @@ void pv_viewer_play_mode(pv_viewer* v, bool on);
 void pv_viewer_set_amplitude(pv_viewer* v, double a);
 void pv_viewer_set_arrows(pv_viewer* v, bool on);
 bool pv_viewer_playing(const pv_viewer* v);
+int pv_viewer_sequence(const pv_viewer* v);      /* -1: none */
+int pv_viewer_mode(const pv_viewer* v);          /* -1: none */
 int pv_viewer_frame(const pv_viewer* v);
 double pv_viewer_position(const pv_viewer* v);
 
@@ -161,6 +165,8 @@ void pv_viewer_look_along(pv_viewer* v, int axis, bool from_behind);
 void pv_viewer_set_turning(pv_viewer* v, bool on);
 
 int pv_viewer_atom_at(const pv_viewer* v, double x, double y);
+/* Where an atom is on the screen; false: behind the camera, or there is no such atom. */
+bool pv_viewer_project_atom(const pv_viewer* v, int atom, double* x, double* y);
 void pv_viewer_click(pv_viewer* v, double x, double y);
 void pv_viewer_hover(pv_viewer* v, double x, double y);
 void pv_viewer_select(pv_viewer* v, const int* atoms, int count);

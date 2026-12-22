@@ -1,0 +1,87 @@
+name: macOS
+
+# ΨView for macOS: unit tests, a universal application (Apple silicon and Intel) and a smoke test that starts it, reads its
+# window and takes pictures. The project is generated from macos/project.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  application:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen --version
+      - name: Project
+        run: cd macos && xcodegen generate
+      - name: Build (universal, Release)
+        run: |
+          xcodebuild -project macos/PsiView.xcodeproj -scheme PsiView -configuration Release -destination 'generic/platform=macOS' \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CONFIGURATION_BUILD_DIR="$PWD/build/app" build > build.log 2>&1 || status=$?
+          grep -E "error:|warning:" build.log | sort -u | head -n 150 || true
+          tail -n 5 build.log
+          exit ${status:-0}
+      - name: What is in it
+        run: |
+          lipo -archs "build/app/ΨView.app/Contents/MacOS/ΨView"
+          codesign -dv --entitlements - "build/app/ΨView.app" 2>&1 | head -n 30
+          ls -l "build/app/ΨView.app/Contents/Resources" "build/app/ΨView.app/Contents/Resources/examples"
+          test -f "build/app/ΨView.app/Contents/Resources/Shaders.msl"
+          test -f "build/app/ΨView.app/Contents/Resources/examples/index.json"
+          ditto -c -k --keepParent "build/app/ΨView.app" "ΨView.app.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ΨView-app
+          path: ΨView.app.zip
+      - name: Smoke test
+        timeout-minutes: 25
+        run: bash macos/ci/smoke.sh "$PWD/build/app/ΨView.app" "$PWD/smoke"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: smoke-macos
+          path: |
+            smoke
+            build.log
+          if-no-files-found: warn
+
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Project
+        run: |
+          brew install xcodegen
+          cd macos && xcodegen generate
+      # The hardened runtime is off in this build only: the ad-hoc signed test bundle has to be loaded into the application.
+      - name: Unit tests
+        run: |
+          xcodebuild test -project macos/PsiView.xcodeproj -scheme PsiView -configuration Debug -destination 'platform=macOS' \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" -parallel-testing-enabled NO ENABLE_HARDENED_RUNTIME=NO > tests.log 2>&1 || status=$?
+          grep -E "error:|^Test Case .*(passed|failed)|Executed [0-9]+ tests" tests.log | sort -u | head -n 150 || true
+          tail -n 5 tests.log
+          exit ${status:-0}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tests-macos
+          path: |
+            tests.log
+            ${{ runner.temp }}/tests.xcresult

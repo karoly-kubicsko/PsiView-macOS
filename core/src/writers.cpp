@@ -1,5 +1,6 @@
 #include "psiview/writers.h"
 
+#include "psiview/slice.h"
 #include "psiview/text.h"
 
 namespace psiview {
@@ -52,17 +53,19 @@ std::string write_cube(const Document& d, const std::vector<Vec3>& p, const Grid
     return out;
 }
 
-std::string write_obj(const std::vector<NamedMesh>& meshes, const std::string& mtl_name, std::string& mtl) {
-    std::string out = "# Isosurfaces written by PsiView, lengths in angstrom\nmtllib " + mtl_name + "\n";
-    mtl = "# Materials of the isosurfaces\n";
+std::string write_obj(const std::vector<NamedMesh>& meshes, double paint_range) {
+    std::string out = "# Isosurfaces written by PsiView: lengths in angstrom, a colour (red green blue) after every vertex\n";
     std::size_t first = 1;
     for (const NamedMesh& m : meshes) {
         if (!m.mesh || m.mesh->empty()) continue;
-        mtl += "newmtl " + m.name + "\n" + format("Kd %.4f %.4f %.4f\nKs 0.3 0.3 0.3\nNs 60\n", static_cast<double>(m.colour.r), static_cast<double>(m.colour.g), static_cast<double>(m.colour.b));
-        out += "o " + m.name + "\nusemtl " + m.name + "\n";
+        out += "o " + m.name + "\n";
         const auto &p = m.mesh->positions, &n = m.mesh->normals;
-        for (std::size_t i = 0; i < p.size(); i += 3)
-            out += format("v %.6f %.6f %.6f\n", static_cast<double>(p[i]) * kBohrInAngstrom, static_cast<double>(p[i + 1]) * kBohrInAngstrom, static_cast<double>(p[i + 2]) * kBohrInAngstrom);
+        const bool painted = paint_range > 0 && m.mesh->values.size() == m.mesh->vertex_count();
+        for (std::size_t i = 0; i < p.size(); i += 3) {
+            const Colour c = painted ? potential_colour(static_cast<double>(m.mesh->values[i / 3]) / paint_range) : m.colour;
+            out += format("v %.6f %.6f %.6f %.4f %.4f %.4f\n", static_cast<double>(p[i]) * kBohrInAngstrom, static_cast<double>(p[i + 1]) * kBohrInAngstrom, static_cast<double>(p[i + 2]) * kBohrInAngstrom,
+                          static_cast<double>(c.r), static_cast<double>(c.g), static_cast<double>(c.b));
+        }
         for (std::size_t i = 0; i < n.size(); i += 3)
             out += format("vn %.4f %.4f %.4f\n", static_cast<double>(n[i]), static_cast<double>(n[i + 1]), static_cast<double>(n[i + 2]));
         for (std::size_t t = 0; t < m.mesh->triangles.size(); t += 3) {

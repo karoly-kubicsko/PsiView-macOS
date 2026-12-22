@@ -58,6 +58,12 @@ if(PSIVIEW_BUILD_TESTS)
     add_test(NAME metainfo COMMAND ${APPSTREAMCLI} validate --no-net ${CMAKE_CURRENT_SOURCE_DIR}/data/org.psilab.PsiView.metainfo.xml)
   endif()
 
+  # the Metal shaders of the macOS application are translated from these
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_FOUND)
+    add_test(NAME metal_shaders COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/macos/tools/translate_shaders.py --check)
+  endif()
+
   add_executable(test_renderer tests/test_renderer.cpp)
   target_include_directories(test_renderer PRIVATE ${PROJECT_SOURCE_DIR}/core/tests)
   target_link_libraries(test_renderer PRIVATE psiview_gl)
