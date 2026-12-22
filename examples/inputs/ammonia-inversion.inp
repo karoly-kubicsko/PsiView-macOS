@@ -1,0 +1,6 @@
+# Ammonia, HF/def2-TZVP: the planar transition state of the inversion and its frequencies
+molecule = NH3
+method = HF
+basis  = def2-TZVP
+job    = ts+freq
+angle  = 119.0

@@ -1,0 +1,7 @@
+# Hydrogen peroxide, HF/6-31G*: relaxed scan of the H-O-O-H torsion, 0 to 180 degrees
+molecule = H2O2
+method = HF
+basis  = 6-31G*
+job    = scan
+scan   = D 3 1 2 4 S 18 10.0
+scan_start = 0

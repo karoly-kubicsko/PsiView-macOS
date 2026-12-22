@@ -1,0 +1,5 @@
+# Lithium hydride, Full-CI/cc-pVDZ: canonical and natural orbitals
+molecule = LiH
+method = FCI
+basis  = cc-pVDZ
+job    = energy

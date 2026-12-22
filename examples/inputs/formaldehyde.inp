@@ -1,0 +1,6 @@
+# Formaldehyde, HF/cc-pVTZ
+molecule = custom
+geometry = formaldehyde.xyz
+method = HF
+basis  = cc-pVTZ
+job    = freq

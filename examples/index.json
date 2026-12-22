@@ -1,0 +1,12 @@
+[
+  {"file": "benzene.out", "title": "Benzene", "about": "The π orbitals and 30 normal modes", "show": "HOMO"},
+  {"file": "water.out", "title": "Water", "about": "Orbitals, optimisation and vibrations (CCSD)", "show": "HOMO"},
+  {"file": "caffeine.out", "title": "Caffeine", "about": "24 atoms with their electrostatic potential", "show": "potential"},
+  {"file": "formaldehyde.out", "title": "Formaldehyde", "about": "The n and π* orbitals", "show": "LUMO"},
+  {"file": "ethylene.out", "title": "Ethylene", "about": "A π bond", "show": "HOMO"},
+  {"file": "allyl-radical.out", "title": "Allyl radical", "about": "The spin density of a delocalised radical (UHF)", "show": "spin"},
+  {"file": "oxygen.out", "title": "Oxygen", "about": "The triplet: alpha and beta orbitals (UHF)", "show": "HOMO"},
+  {"file": "lithium-hydride.out", "title": "Lithium hydride", "about": "Natural orbitals of Full-CI", "show": "HOMO"},
+  {"file": "ammonia-inversion.out", "title": "Ammonia inversion", "about": "The transition state and its imaginary mode", "show": "mode"},
+  {"file": "hydrogen-peroxide-torsion.out", "title": "Hydrogen peroxide", "about": "A relaxed scan of the torsion", "show": "sequence"}
+]
