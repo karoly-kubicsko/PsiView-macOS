@@ -254,7 +254,6 @@ DensityField::DensityField(const BasisSet& basis, const std::vector<const std::v
 }
 
 double DensityField::value(const Vec3& p) const {
-    Vec3 unused;
     thread_local std::vector<double> phi, psi;
     phi.resize(idx(basis_.size));
     basis_values(basis_, p, phi.data());

@@ -276,6 +276,12 @@ void Window::set_orbital_set(int k) {
     const int selected = choice_ && choice_->kind == FieldKind::orbital && choice_->a == k ? choice_->b : -1;
     levels_->set(doc_, k, selected);
     orbitals_->select(selected);
+    if (selected < 0) {   // the frontier orbitals are what one looks for
+        int home = 0;
+        for (std::size_t i = 0; i < s.orbitals.size(); ++i)
+            if (s.orbitals[i].label == "HOMO") home = static_cast<int>(i);
+        orbitals_->reveal(std::min(home + 4, static_cast<int>(s.orbitals.size()) - 1));
+    }
     if (choice_ && choice_->kind == FieldKind::orbital && choice_->a != k) {
         // the orbital with the same place in the other set, so that the two can be compared
         int homo = 0;

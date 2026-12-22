@@ -63,7 +63,7 @@ double energy_in(std::string_view comment) {
             while (q < s.size() && (s[q] == ' ' || s[q] == '=' || s[q] == ':' || s[q] == '"')) ++q;
             std::size_t e = q;
             while (e < s.size() && (std::isdigit(static_cast<unsigned char>(s[e])) || std::strchr("+-.e", s[e]))) ++e;
-            double x;
+            double x = 0;
             if (e > q && s.substr(q, e - q).find('.') != std::string::npos && to_number(s.substr(q, e - q), x)) return x;
         }
     }
@@ -158,7 +158,7 @@ Document read_xyz(const std::string& text) {
         bool broken = false;
         for (long i = 0; i < n; ++i) {
             const auto v = fields(L.current());
-            double x, y, z;
+            double x = 0, y = 0, z = 0;
             const bool good = !L.end() && v.size() >= position + 3 && v.size() > species && to_number(v[position], x) &&
                               to_number(v[position + 1], y) && to_number(v[position + 2], z);
             const int e = good ? element_of(v[species]) : -1;
@@ -391,8 +391,10 @@ Document read_orca_input(const std::string& text) {
                 const std::string key = lower(v[0]);
                 long n;
                 double x, y, z;
-                if (!reading && key == "charge" && v.size() > 1 && to_integer(v[1], n)) d.charge = static_cast<int>(n), d.has_charge = true;
-                else if (!reading && key == "mult" && v.size() > 1 && to_integer(v[1], n)) d.multiplicity = static_cast<int>(std::max(1L, n));
+                if (!reading && key == "charge" && v.size() > 1 && to_integer(v[1], n)) {
+                    d.charge = static_cast<int>(n);
+                    d.has_charge = true;
+                } else if (!reading && key == "mult" && v.size() > 1 && to_integer(v[1], n)) d.multiplicity = static_cast<int>(std::max(1L, n));
                 else if (!reading && key == "units" && v.size() > 1) bohr = starts_with(lower(v[1]), "b");
                 else if (!reading && key == "coords") reading = true;
                 else if (key == "end") break;
@@ -486,7 +488,7 @@ Document read_pdb(const std::string& text) {
         } else if (starts_with(s, "ENDMDL")) {
             finish();
         } else if (starts_with(s, "CONECT")) {
-            long a, b;
+            long a = 0, b = 0;
             if (!records.insert(s).second || !to_integer(column(s, 6, 11), a) || !serial.count(a)) continue;
             for (std::size_t c = 11; c < 31; c += 5) {
                 if (!to_integer(column(s, c, c + 5), b) || !serial.count(b) || a == b) continue;

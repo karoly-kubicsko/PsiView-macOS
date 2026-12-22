@@ -285,9 +285,13 @@ void List::select(int k) {
     quiet_ = true;
     gtk_single_selection_set_selected(selection_, k < 0 ? GTK_INVALID_LIST_POSITION : static_cast<guint>(k));
     quiet_ = false;
+    if (k >= 0) reveal(k);
+}
+
+void List::reveal(int k) {
     wanted_ = k;
     if (k < 0 || k >= count_ || waiting_) return;
-    // Into sight, once the list has its place: a list that has just been filled or was hidden has none yet
+    // once the list has its place: one that has just been filled or was hidden has none yet
     waiting_ = gtk_widget_add_tick_callback(
         view_,
         [](GtkWidget* view, GdkFrameClock*, gpointer p) -> gboolean {

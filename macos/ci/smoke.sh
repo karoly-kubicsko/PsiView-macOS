@@ -34,14 +34,14 @@ check() {
     for _ in $(seq 60); do
         missing=""
         trouble="$("$UI" text 2>&1 > "$OUT/$name.txt")"
-        for t in "$@"; do grep -qF -- "$t" "$OUT/$name.txt" || missing="$missing «$t»"; done
+        for t in "$@"; do grep -qF -- "$t" "$OUT/$name.txt" || missing="${missing} «${t}»"; done
         [ -z "$missing" ] && break
         sleep 0.5
     done
     sleep 1.5
     screencapture -x "$OUT/$name.png" || fail "$name: no picture of the screen"
     if ! pgrep -x "ΨView" > /dev/null; then fail "$name: ΨView is not running any more"
-    elif [ -n "$missing" ]; then fail "$name: not in the window:$missing $trouble"
+    elif [ -n "$missing" ]; then fail "$name: not in the window:${missing} ${trouble}"
     else note "passed $name"; fi
 }
 
@@ -55,7 +55,7 @@ show() {
     check "$name" "$@"
 }
 
-press() { "$UI" press "$1" || fail "«$1» cannot be pressed"; }
+press() { "$UI" press "$1" || fail "«${1}» cannot be pressed"; }
 
 show 01-welcome "" "Molecules and orbitals in 3D" "Open a File…" "Benzene" "Hydrogen atom"
 press "Benzene"

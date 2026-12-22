@@ -1023,12 +1023,15 @@ pv_uniforms Viewer::uniforms(double w, double h, bool zero_to_one, int picture, 
     Tone top{1, 1, 1}, bottom{1, 1, 1};
     switch (style_.background) {
         case Background::automatic:
-            if (style_.dark) top = {0.135, 0.140, 0.165}, bottom = {0.060, 0.062, 0.078};
-            else top = {0.985, 0.988, 0.996}, bottom = {0.885, 0.900, 0.930};
+            top = style_.dark ? Tone{0.135, 0.140, 0.165} : Tone{0.985, 0.988, 0.996};
+            bottom = style_.dark ? Tone{0.060, 0.062, 0.078} : Tone{0.885, 0.900, 0.930};
             break;
         case Background::white: break;
         case Background::black: top = bottom = {0, 0, 0}; break;
-        case Background::studio: top = {0.075, 0.090, 0.245}, bottom = {0.215, 0.090, 0.350}; break;
+        case Background::studio:
+            top = {0.075, 0.090, 0.245};
+            bottom = {0.215, 0.090, 0.350};
+            break;
     }
     const auto background = [&](float* out, const Tone& t) {
         out[0] = static_cast<float>(linear(t.r));

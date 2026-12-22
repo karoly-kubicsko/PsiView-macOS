@@ -183,7 +183,7 @@ private struct OrbitalList: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 24)
-            .onAppear { if let selected { reader.scrollTo(selected, anchor: .center) } }
+            .onAppear { reader.scrollTo(selected ?? set.home, anchor: .center) }   // the frontier orbitals are what one looks for
             .onChange(of: selected) { _, k in if let k { withAnimation(.easeOut(duration: 0.2)) { reader.scrollTo(k) } } }
         }
     }

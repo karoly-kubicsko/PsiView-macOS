@@ -92,6 +92,7 @@ public:
     void set_count(int n);
     void refresh() { set_count(count_); }
     void select(int k);           // -1: none; without a call of `chosen`
+    void reveal(int k);   // scrolls it into sight
     int count() const { return count_; }
 
 private:

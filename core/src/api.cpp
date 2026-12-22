@@ -67,6 +67,12 @@ auto guarded(char** error, F&& f) -> decltype(f()) {
 
 json value(double x) { return has(x) && std::isfinite(x) ? json(x) : json(nullptr); }
 
+void put(float* rgb, const Colour& c) {
+    rgb[0] = c.r;
+    rgb[1] = c.g;
+    rgb[2] = c.b;
+}
+
 const Task* task_of(pv_task* t) { return t ? &t->t : nullptr; }
 
 }  // namespace
@@ -334,13 +340,10 @@ int pv_palette_count(void) { return static_cast<int>(palettes().size()); }
 const char* pv_palette_name(int k) { return palettes()[std::min(idx(std::max(k, 0)), palettes().size() - 1)].name; }
 void pv_palette_colours(int k, float positive[3], float negative[3]) {
     const Palette& p = palettes()[std::min(idx(std::max(k, 0)), palettes().size() - 1)];
-    positive[0] = p.positive.r, positive[1] = p.positive.g, positive[2] = p.positive.b;
-    negative[0] = p.negative.r, negative[1] = p.negative.g, negative[2] = p.negative.b;
+    put(positive, p.positive);
+    put(negative, p.negative);
 }
-void pv_potential_colour(double t, float rgb[3]) {
-    const Colour c = potential_colour(t);
-    rgb[0] = c.r, rgb[1] = c.g, rgb[2] = c.b;
-}
+void pv_potential_colour(double t, float rgb[3]) { put(rgb, potential_colour(t)); }
 
 void pv_viewer_show_molecule(pv_viewer* v) { v->v.show_molecule(); }
 void pv_viewer_show_frame(pv_viewer* v, int sequence, double position) { v->v.show_frame(sequence, position); }
