@@ -275,12 +275,31 @@ std::string dictionary(const Resources& r, const std::string& more) {
     return "<< /ProcSet [/PDF /Text /ImageC /ImageB]" + (states.empty() ? "" : " /ExtGState << " + states + ">>") + more + " >>";
 }
 
+// The drawing in the units of the page
+Drawing enlarged(Drawing d, double scale) {
+    const auto enlarge = [&](std::vector<Shape>& shapes) {
+        for (Shape& s : shapes) {
+            for (Point& p : s.path.points) p = p * scale;
+            for (double& x : s.dashes) x *= scale;
+            s.at = s.at * scale;
+            s.width *= scale;
+            s.size *= scale;
+        }
+    };
+    enlarge(d.shapes);
+    for (std::vector<Shape>& m : d.masks) enlarge(m);
+    d.width *= scale;
+    d.height *= scale;
+    return d;
+}
+
 }  // namespace
 
-std::string write_pdf(const Drawing& d, double width) {
+std::string write_pdf(const Drawing& drawing, double width) {
+    // Not by a matrix: Preview and everything else with Quartz cuts a soft mask off at the size of the page before it is scaled.
+    const Drawing d = enlarged(drawing, width / 25.4 * 72 / drawing.width);
     File file;
     const int catalogue = file.reserve(), pages = file.reserve(), page = file.reserve();
-    const double scale = width / 25.4 * 72 / d.width;
     Resources needs;
     // ---- the masks: groups in grey, whose brightness is the opacity
     for (std::size_t k = 0; k < d.masks.size(); ++k) {
@@ -307,13 +326,12 @@ std::string write_pdf(const Drawing& d, double width) {
     }
     if (!objects.empty()) more += " /XObject << " + objects + ">>";
     if (!needs.glyphs.empty()) more += " /Font << /Letters " + reference(add_font(file, needs.glyphs)) + " >>";
-    const double w = d.width * scale, h = d.height * scale;
     // y runs down in a drawing and up on a page
-    const int content = file.stream("", format("%.6f 0 0 %.6f 0 %.4f cm\n", scale, -scale, h) + c.out);
+    const int content = file.stream("", "1 0 0 -1 0 " + number(d.height) + " cm\n" + c.out);
     file.put(catalogue, "<< /Type /Catalog /Pages " + reference(pages) + " >>");
     file.put(pages, "<< /Type /Pages /Kids [" + reference(page) + "] /Count 1 >>");
     // (No transparency group for the page as a whole: TeX warns where there are several such figures on one.)
-    file.put(page, "<< /Type /Page /Parent " + reference(pages) + " /MediaBox [0 0 " + number(w) + " " + number(h) + "] /Contents " + reference(content) + " /Resources " + dictionary(needs, more) + " >>");
+    file.put(page, "<< /Type /Page /Parent " + reference(pages) + " /MediaBox [0 0 " + number(d.width) + " " + number(d.height) + "] /Contents " + reference(content) + " /Resources " + dictionary(needs, more) + " >>");
     const int info = file.add("<< /Title " + text_string(d.title) + " /Creator " + text_string("ΨView " PSIVIEW_VERSION) + " /Producer " + text_string("ΨView " PSIVIEW_VERSION) + " >>");
     return file.finish(catalogue, info);
 }

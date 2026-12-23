@@ -84,11 +84,14 @@ final class PictureTests: XCTestCase {
 
     func testPDF() throws {
         let v = try benzene(), renderer = try MetalRenderer()
-        for (followsLight, isTransparent) in [(false, true), (false, false), (true, true)] {
-            let pdf = try CoreScene(of: v, shape: 4.0 / 3, isTransparent: isTransparent).picture(options(.pdf, followsLight: followsLight, isTransparent: isTransparent))
+        // also much smaller and much larger than the view
+        for (followsLight, isTransparent, centimetres) in [(false, true, 17.4), (false, false, 17.4), (true, true, 17.4), (false, true, 8.4), (false, true, 40)] {
+            var o = options(.pdf, followsLight: followsLight, isTransparent: isTransparent)
+            o.centimetres = centimetres
+            let pdf = try CoreScene(of: v, shape: 4.0 / 3, isTransparent: isTransparent).picture(o)
             let document = try XCTUnwrap(CGPDFDocument(XCTUnwrap(CGDataProvider(data: pdf as CFData)))), page = try XCTUnwrap(document.page(at: 1)), box = page.getBoxRect(.mediaBox)
             XCTAssertEqual(document.numberOfPages, 1)
-            XCTAssertEqual(box.width, 17.4 / 2.54 * 72, accuracy: 0.02)
+            XCTAssertEqual(box.width, centimetres / 2.54 * 72, accuracy: 0.02)
             XCTAssertEqual(box.height, 0.75 * box.width, accuracy: 0.02)
             let drawn = try onPaper { context in
                 context.scaleBy(x: CGFloat(width) / box.width, y: CGFloat(height) / box.height)
@@ -96,7 +99,7 @@ final class PictureTests: XCTestCase {
             }
             let metal = try renderer.picture(of: v, width: width, height: height, transparent: isTransparent)
             let d = difference(drawn, try onPaper { $0.draw(metal, in: CGRect(x: 0, y: 0, width: width, height: height)) })
-            print("PDF, ray-traced \(followsLight), transparent \(isTransparent): differs by \(d)")
+            print("PDF, ray-traced \(followsLight), transparent \(isTransparent), \(centimetres) cm: differs by \(d)")
             XCTAssertLessThan(d, 3)
         }
     }

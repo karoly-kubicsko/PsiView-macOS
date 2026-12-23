@@ -158,8 +158,8 @@ if save 06g-ray png; then
     seen="$("$UI" look "$OUT/06g-ray.png")"
     case "$seen" in *x2160\ corner\ 0\ middle\ 2[0-9][0-9]) note "passed 06g-ray ($seen)" ;; *) fail "06g-ray: $seen, not without a background" ;; esac
 fi
-[ -s "$OUT/06e-pdf.pdf.png" ] && [ -s "$OUT/06g-ray.png" ] && like 06e-pdf "$OUT/06e-pdf.pdf.png" "$OUT/06g-ray.png" 8
-[ -s "$OUT/06f-svg.svg.png" ] && [ -s "$OUT/06g-ray.png" ] && like 06f-svg "$OUT/06f-svg.svg.png" "$OUT/06g-ray.png" 8
+[ -s "$OUT/06e-pdf.pdf.png" ] && [ -s "$OUT/06g-ray.png" ] && like 06e-pdf "$OUT/06e-pdf.pdf.png" "$OUT/06g-ray.png" 2.5
+[ -s "$OUT/06f-svg.svg.png" ] && [ -s "$OUT/06g-ray.png" ] && like 06f-svg "$OUT/06f-svg.svg.png" "$OUT/06g-ray.png" 2.5
 show 07-caffeine-potential-dark "-example caffeine -appearanceChoice dark" "Electrostatic potential. The surface encloses 99" "Potential on the surface"
 show 08-formaldehyde-nodal-plane "-example formaldehyde -show LUMO -slice YES" "This is a nodal plane"
 show 09-allyl-spin "-example allyl-radical" "Spin density. The surface encloses" "UHF canonical alpha orbitals"
