@@ -103,6 +103,9 @@ show 07-caffeine-potential-dark "-example caffeine -appearanceChoice dark" "Elec
 show 08-formaldehyde-nodal-plane "-example formaldehyde -show LUMO -slice YES" "This is a nodal plane"
 show 09-allyl-spin "-example allyl-radical" "Spin density. The surface encloses" "UHF canonical alpha orbitals"
 show 10-ammonia-mode "-example ammonia-inversion" "Normal modes" "Arrows"
+press "Pause"
+sleep 1
+inside "Play"
 show 11-peroxide-scan "-example hydrogen-peroxide-torsion" "Relaxed scan" "Playback"
 show 12-hydrogen "-example hydrogen" "Hydrogen atom" "3d z², ε = −0.05556" "Orbital energy levels"
 inside "Molecule" "Orbital energy levels" "Isovalue"
