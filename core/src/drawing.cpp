@@ -184,10 +184,11 @@ public:
                 }
                 case Shape::Kind::gradient:
                     for (int y = 0; y < height_; ++y) {
-                        const double t = (y + 0.5) / height_ * static_cast<double>(s.colours.size() - 1);
-                        const std::size_t k = std::min(static_cast<std::size_t>(t), s.colours.size() - 2);
+                        const std::size_t last = s.colours.size() - 1;   // 0: one colour everywhere
+                        const double t = (y + 0.5) / height_ * static_cast<double>(last);
+                        const std::size_t k = std::min(static_cast<std::size_t>(t), last);
                         const float f = static_cast<float>(t - static_cast<double>(k));
-                        const Colour &a = s.colours[k], &b = s.colours[k + 1];
+                        const Colour &a = s.colours[k], &b = s.colours[std::min(k + 1, last)];
                         for (int x = 0; x < width_; ++x) put(x, y, {a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f}, 1);
                     }
                     break;
