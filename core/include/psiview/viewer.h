@@ -138,10 +138,14 @@ public:
     const std::vector<pv_sphere>& spheres() const { return spheres_; }
     const std::vector<pv_cylinder>& cylinders() const { return cylinders_; }
     const std::vector<pv_vertex>& vertices() const { return vertices_; }
+    const std::vector<int>& sphere_atoms() const { return sphere_atoms_; }     // which atom a sphere is
+    const std::vector<int>& cylinder_bonds() const { return cylinder_bonds_; } // which bond a bar belongs to; -1: a measurement, -2: an arrow
     const std::vector<pv_sphere>& halos() const { return halos_; }     // translucent, over the rest
     const std::vector<SurfaceLayer>& layers() const { return layers_; }
     const Image& slice_image() const { return slice_image_; }
     const std::optional<SlicePlane>& slice_place() const { return slice_place_; }
+    const std::shared_ptr<const Slice>& slice() const { return slice_; }
+    const SliceStyle& slice_style() const { return slice_style_; }
     std::uint64_t geometry_version() const { return geometry_version_; }
     std::uint64_t slice_version() const { return slice_version_; }
     // Changes with everything that is visible: a new picture is needed.
@@ -203,6 +207,7 @@ private:
     std::vector<pv_sphere> spheres_, halos_;
     std::vector<pv_cylinder> cylinders_;
     std::vector<pv_vertex> vertices_;
+    std::vector<int> sphere_atoms_, cylinder_bonds_;
     std::vector<SurfaceLayer> layers_;
 };
 

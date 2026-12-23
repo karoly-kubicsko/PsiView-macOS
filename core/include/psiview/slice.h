@@ -42,6 +42,11 @@ struct Image {
 };
 
 Image draw_slice(const Slice& slice, const SliceStyle& style);
+// The parts of that picture: the fill where the function has the value v, with its opacity; the colour of a contour line on it
+// and of its frame.
+Colour slice_fill(double v, const SliceStyle& style, double& opacity);
+Colour slice_line(double v, const SliceStyle& style);
+Colour slice_ink(const SliceStyle& style);
 // Why a slice is empty, as text for the user; "" if there are contour lines in it.
 std::string slice_note(const Slice& slice, double level);
 

@@ -14,6 +14,9 @@ struct Viewport {
     double free_width() const { return std::max(40.0, width - left - right); }
     double free_height() const { return std::max(40.0, height - top - bottom); }
 };
+// The view for a picture of some shape (width / height): everything in the free part of `v` is in it. A narrow picture gets more
+// above and below (which counts as covered: the field of view is that of the free part); nothing at the sides is cut off.
+Viewport picture_view(const Viewport& v, double shape);
 
 struct ViewState {
     Quat rotation;            // from world to camera axes (x right, y up, z towards the viewer)

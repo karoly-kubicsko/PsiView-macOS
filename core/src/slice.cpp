@@ -14,6 +14,21 @@ struct Rgb {
 };
 Rgb mix(const Rgb& a, const Rgb& b, double t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
 Rgb of(const Colour& c) { return {c.r, c.g, c.b}; }
+Colour to_colour(const Rgb& c) { return {static_cast<float>(clamp(c.r, 0, 1)), static_cast<float>(clamp(c.g, 0, 1)), static_cast<float>(clamp(c.b, 0, 1))}; }
+
+Rgb paper_of(const SliceStyle& s) { return s.dark ? Rgb{0.10, 0.10, 0.12} : Rgb{1, 1, 1}; }
+Rgb ink_of(const SliceStyle& s) { return s.dark ? Rgb{0.92, 0.92, 0.94} : Rgb{0.12, 0.12, 0.16}; }
+
+// The colour where the function has the value v; `solid`: how opaque. A clear plate where the field is weak, so that it does
+// not hide what is behind it; half saturated at the level, then slowly to the full colour.
+Rgb fill_of(double v, const SliceStyle& s, double& solid) {
+    solid = 0.32;
+    if (!s.fill) return paper_of(s);
+    const double t = std::fabs(v) / std::max(s.level, 1e-12), shade = t / (1 + t);
+    solid += 0.68 * smoothstep(shade / 0.4);
+    return mix(paper_of(s), of(v >= 0 ? s.positive : s.negative), 0.92 * shade);
+}
+Rgb line_of(double v, const SliceStyle& s) { return mix(of(v >= 0 ? s.positive : s.negative), ink_of(s), s.fill ? 0.55 : 0.15); }
 
 // The value between f1 and f2 of the cubic through four equidistant values
 double cubic(double f0, double f1, double f2, double f3, double t) {
@@ -124,8 +139,7 @@ Image draw_slice(const Slice& s, const SliceStyle& style) {
     im.width = im.height = s.size;
     const std::size_t n = static_cast<std::size_t>(s.size);
     im.rgba.assign(n * n * 4, 0);
-    const Rgb paper = style.dark ? Rgb{0.10, 0.10, 0.12} : Rgb{1, 1, 1}, ink = style.dark ? Rgb{0.92, 0.92, 0.94} : Rgb{0.12, 0.12, 0.16};
-    const Rgb positive = of(style.positive), negative = of(style.negative);
+    const Rgb ink = ink_of(style);
     const double level = std::max(style.level, 1e-12);
     const double scale = s.size / 700.0;   // line widths for a picture of 700 points
     const double frame = std::max(1.0, 2.2 * scale);
@@ -137,15 +151,8 @@ Image draw_slice(const Slice& s, const SliceStyle& style) {
                 const std::size_t x0 = i ? i - 1 : 0, x1 = std::min(i + 1, n - 1), y0 = j ? j - 1 : 0, y1 = std::min(j + 1, n - 1);
                 const double gx = (at(x1, j) - at(x0, j)) / static_cast<double>(x1 - x0), gy = (at(i, y1) - at(i, y0)) / static_cast<double>(y1 - y0);
                 const double slope = std::sqrt(gx * gx + gy * gy) + 1e-30;   // per pixel
-                Rgb c = paper;
-                // a clear plate where the field is weak, so that it does not hide what is behind it
-                double solid = 0.32;
-                if (style.fill) {
-                    // half saturated at the level, then slowly to the full colour
-                    const double t = std::fabs(v) / level, shade = t / (1 + t);
-                    c = mix(paper, v >= 0 ? positive : negative, 0.92 * shade);
-                    solid += 0.68 * smoothstep(shade / 0.4);
-                }
+                double solid;
+                Rgb c = fill_of(v, style, solid);
                 if (style.contours) {
                     // the distance of the pixel from a line f = L is |f - L| / |grad f|
                     const auto line = [&](double value, double width) { return clamp(width / 2 + 0.5 - std::fabs(v - value) / slope, 0, 1); };
@@ -155,8 +162,7 @@ Image draw_slice(const Slice& s, const SliceStyle& style) {
                         if (!s.is_signed && v < 0) break;
                         cover = std::max(cover, line(l, (k == 0 ? 2.6 : 1.1) * scale) * (k == 0 ? 0.95 : 0.70));
                     }
-                    const Rgb stroke = mix(v >= 0 ? positive : negative, ink, style.fill ? 0.55 : 0.15);
-                    c = mix(c, stroke, cover);
+                    c = mix(c, line_of(v, style), cover);
                     solid = std::max(solid, cover);
                     // the nodal line, where the field does cross zero
                     if (s.is_signed && slope > 1e-5 * level) {
@@ -178,6 +184,15 @@ Image draw_slice(const Slice& s, const SliceStyle& style) {
     });
     return im;
 }
+
+Colour slice_fill(double v, const SliceStyle& style, double& opacity) {
+    double solid;
+    const Colour c = to_colour(fill_of(v, style, solid));
+    opacity = clamp(style.opacity * solid, 0, 1);
+    return c;
+}
+Colour slice_line(double v, const SliceStyle& style) { return to_colour(line_of(v, style)); }
+Colour slice_ink(const SliceStyle& style) { return to_colour(ink_of(style)); }
 
 Colour potential_colour(double t) {
     t = clamp(t, -1, 1);

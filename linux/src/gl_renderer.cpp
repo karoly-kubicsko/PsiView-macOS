@@ -554,15 +554,7 @@ bool GLRenderer::draw(Viewer& v, int w, int h, GLuint target, const std::vector<
 Image GLRenderer::picture(const Viewer& viewer, int w, int h, bool transparent, int series) {
     // the same camera; labels and lines keep the size they have on the screen relative to the molecule
     Viewer v = viewer;
-    Viewport port = v.viewport();
-    const double wide = port.free_width(), high = port.free_height(), ratio = static_cast<double>(w) / h;
-    if (ratio * high >= wide) {
-        port = {ratio * high, high, 0, 0, 0, 0};
-    } else {   // a narrow picture gets more above and below: nothing at the sides is cut off
-        const double more = 0.5 * (wide / ratio - high);
-        port = {wide, wide / ratio, 0, more, 0, more};
-    }
-    v.set_viewport(port);
+    v.set_viewport(picture_view(v.viewport(), static_cast<double>(w) / h));
     const int old_w = width_, old_h = height_;
     Buffers b;
     resize(b, w, h);
