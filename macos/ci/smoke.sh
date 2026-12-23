@@ -139,7 +139,7 @@ check 06c-sheet-pdf "Vector" "Two columns – 17.4 × " "sharp at every size"
 press "Ray (slow)"
 check 06d-sheet-pdf-ray "The ray-traced picture" "4K – "
 press "Vector"
-press "Transparent background"
+"$UI" switch "Transparent background" || fail "the switch of the transparent background cannot be pressed"
 sleep 0.5
 # ---- PDF, a drawing without a background
 save 06e-pdf pdf && quick_look "$OUT/06e-pdf.pdf"

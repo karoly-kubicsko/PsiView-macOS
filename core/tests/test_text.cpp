@@ -110,4 +110,12 @@ TEST(eigenvectors) {
     }
 }
 
+TEST(hundredths) {
+    for (const auto& [x, text] : {std::pair<long, const char*>{0, "0"}, {5, ".05"}, {-7, "-.07"}, {50, ".5"}, {100, "1"}, {-1250, "-12.5"}, {123456, "1234.56"}}) {
+        std::string s;
+        put_hundredths(s, x);
+        CHECK_EQ(s, text);
+    }
+}
+
 TEST_MAIN

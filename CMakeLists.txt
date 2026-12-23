@@ -1,7 +1,7 @@
 # ΨView: the portable core with its tests, and the application for Linux. (The macOS application is built with Xcode,
 # macos/project.yml, from the same core.)
 cmake_minimum_required(VERSION 3.18)
-project(PsiView VERSION 1.0.0 LANGUAGES C CXX)
+project(PsiView VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

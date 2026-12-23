@@ -3,12 +3,14 @@
 //   uitool mode WIDTH HEIGHT     the screen mode nearest to this size
 //   uitool text                  every text in ΨView's windows: values, titles, descriptions; one per line
 //   uitool press NAME            presses the first control with this title or description
+//   uitool switch NAME           turns the switch in the row with this text
 //   uitool click NAME X Y        a click into the control with this name, or into the "window": 0 0 is its upper left corner, 1 1 the lower right one
 //   uitool inside NAME           whether that control lies inside its window
 //   uitool windows               the number of windows
 //   uitool shortcut KEY          the menu item with ⌘KEY
 //   uitool look FILE             of a picture: its size, and how opaque its corner and its middle are (0 to 255)
-//   uitool compare A B           how far two pictures differ on white paper: the mean of all pixels, from 0 to 255
+//   uitool compare A B           how far two pictures differ on white paper: the mean of all pixels, from 0 to 255; made equally
+//                                wide, and only as far down as the lower one goes (Quick Look cuts high pictures off)
 //
 // Exit status: 0 done, 1 not found, 2 usage, 3 ΨView does not run, 4 not allowed to use the accessibility interface.
 
@@ -60,7 +62,6 @@ if arguments[1] == "look", arguments.count == 3 {
 }
 if arguments[1] == "compare", arguments.count == 4 {
     let a = pixels(arguments[2], width: 600, paper: true), b = pixels(arguments[3], width: 600, paper: true)
-    guard abs(a.height - b.height) <= 2 else { die("one picture is \(a.width)x\(a.height), the other \(b.width)x\(b.height)", 1) }
     var sum = 0
     let n = 600 * min(a.height, b.height)
     for k in 0..<n { sum += (0..<3).map { abs(Int(a.bytes[4 * k + $0]) - Int(b.bytes[4 * k + $0])) }.max()! }
@@ -135,6 +136,23 @@ case "press" where arguments.count == 3:
         }
     }
     if !found { die("no control named \(arguments[2]) can be pressed", 1) }
+case "switch" where arguments.count == 3:
+    // the text and the switch are neighbours in a form, and only the text has the name
+    var row: CGRect?, best: AXUIElement?, nearest = CGFloat(14)
+    for window in windows { walk(window) { e in
+        if row == nil, isNamed(e, arguments[2]) || string(e, kAXValueAttribute) == arguments[2] { row = frame(e) }
+        return row == nil
+    } }
+    guard let row else { die("no text \(arguments[2])", 1) }
+    for window in windows { walk(window) { e in
+        let off = abs(frame(e).midY - row.midY)
+        if string(e, kAXRoleAttribute) == kAXCheckBoxRole, off < nearest {
+            best = e
+            nearest = off
+        }
+        return true
+    } }
+    guard let best, AXUIElementPerformAction(best, kAXPressAction as CFString) == .success else { die("no switch beside \(arguments[2]) can be pressed", 1) }
 case "click" where arguments.count == 5:
     guard let x = Double(arguments[3]), let y = Double(arguments[4]) else { die("click NAME X Y", 2) }
     for window in windows {

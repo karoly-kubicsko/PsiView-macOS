@@ -8,21 +8,15 @@ namespace psiview {
 
 namespace {
 
-// A number of hundredths, as short as it can be written; with a blank before it where it would run into the one before.
+// A number of hundredths, with a blank before it where it would run into the one before
 void put(std::string& out, long hundredths, bool first = false) {
-    if (hundredths < 0) out += '-';
-    else if (!first) out += ' ';
-    const long x = std::labs(hundredths), whole = x / 100, part = x % 100;
-    if (whole > 0 || part == 0) out += std::to_string(whole);
-    if (part == 0) return;
-    out += '.';
-    out += static_cast<char>('0' + part / 10);
-    if (part % 10) out += static_cast<char>('0' + part % 10);
+    if (hundredths >= 0 && !first) out += ' ';
+    put_hundredths(out, hundredths);
 }
 long hundredths(double x) { return std::lround(100 * x); }
 std::string number(double x) {
     std::string s;
-    put(s, hundredths(x), true);
+    put_hundredths(s, hundredths(x));
     return s;
 }
 

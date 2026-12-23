@@ -51,13 +51,10 @@ std::string profile() {
     return head + table + data;
 }
 
+void put(std::string& out, double x) { put_hundredths(out, std::lround(100 * x)); }
 std::string number(double x) {
-    std::string s = format("%.2f", x);
-    while (s.back() == '0') s.pop_back();
-    if (s.back() == '.') s.pop_back();
-    if (s == "-0" || s.empty()) return "0";
-    if (s.compare(0, 2, "0.") == 0) s.erase(0, 1);
-    else if (s.compare(0, 3, "-0.") == 0) s.erase(1, 1);
+    std::string s;
+    put(s, x);
     return s;
 }
 std::string share(double x) {
@@ -208,7 +205,11 @@ private:
         std::size_t k = 0;
         for (const char step : p.steps) {
             const std::size_t n = step == 'C' ? 3 : (step == 'Z' ? 0 : 1);
-            for (std::size_t i = 0; i < n; ++i) out += number(p.points[k + i].x) + " " + number(p.points[k + i].y) + " ";
+            for (std::size_t i = 0; i < n; ++i)
+                for (const double x : {p.points[k + i].x, p.points[k + i].y}) {
+                    psiview::put(out, x);
+                    out += ' ';
+                }
             k += n;
             out += step == 'M' ? "m\n" : (step == 'L' ? "l\n" : (step == 'C' ? "c\n" : "h\n"));
         }
@@ -309,13 +310,10 @@ std::string write_pdf(const Drawing& d, double width) {
     const double w = d.width * scale, h = d.height * scale;
     // y runs down in a drawing and up on a page
     const int content = file.stream("", format("%.6f 0 0 %.6f 0 %.4f cm\n", scale, -scale, h) + c.out);
-    bool clear = !needs.opacities.empty() || !d.masks.empty();
-    for (const Shape& s : d.shapes) clear = clear || (s.kind == Shape::Kind::picture && !std::all_of(s.image->rgba.begin(), s.image->rgba.end(), [k = 0](std::uint8_t a) mutable { return ++k % 4 != 0 || a == 255; }));
     file.put(catalogue, "<< /Type /Catalog /Pages " + reference(pages) + " >>");
     file.put(pages, "<< /Type /Pages /Kids [" + reference(page) + "] /Count 1 >>");
-    // the group only where it is needed: TeX warns of several on a page
-    file.put(page, "<< /Type /Page /Parent " + reference(pages) + " /MediaBox [0 0 " + number(w) + " " + number(h) + "] /Contents " + reference(content) + (clear ? " /Group << /S /Transparency /CS /DeviceRGB /I true >>" : "") +
-                       " /Resources " + dictionary(needs, more) + " >>");
+    // (No transparency group for the page as a whole: TeX warns where there are several such figures on one.)
+    file.put(page, "<< /Type /Page /Parent " + reference(pages) + " /MediaBox [0 0 " + number(w) + " " + number(h) + "] /Contents " + reference(content) + " /Resources " + dictionary(needs, more) + " >>");
     const int info = file.add("<< /Title " + text_string(d.title) + " /Creator " + text_string("ΨView " PSIVIEW_VERSION) + " /Producer " + text_string("ΨView " PSIVIEW_VERSION) + " >>");
     return file.finish(catalogue, info);
 }
