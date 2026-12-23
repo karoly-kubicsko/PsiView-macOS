@@ -27,6 +27,15 @@ quit() {
     sleep 0.5
 }
 
+# picture NAME: of the screen. The first one after the start of a machine sometimes fails: "could not create image from display"
+picture() {
+    for _ in $(seq 6); do
+        screencapture -x "$OUT/$1.png" 2> "$WORK/screencapture.txt" && [ -s "$OUT/$1.png" ] && return
+        sleep 2
+    done
+    fail "$1: no picture of the screen ($(cat "$WORK/screencapture.txt"))"
+}
+
 # check NAME TEXT ...: waits until every text is in the window, then takes the picture
 check() {
     local name="$1" missing="" trouble=""
@@ -39,7 +48,7 @@ check() {
         sleep 0.5
     done
     sleep 1.5
-    screencapture -x "$OUT/$name.png" || fail "$name: no picture of the screen"
+    picture "$name"
     if ! pgrep -x "ΨView" > /dev/null; then fail "$name: ΨView is not running any more"
     elif [ -n "$missing" ]; then fail "$name: not in the window:${missing} ${trouble}"
     else note "passed $name"; fi
@@ -85,7 +94,7 @@ check 06-picture-sheet "Shape" "Size" "Transparent background" "Save…" "4K –
 # through the save panel of the system, which gives the sandboxed application the right to write
 press "Save…"
 sleep 4
-screencapture -x "$OUT/06b-save-panel.png"
+picture 06b-save-panel
 "$UI" press "Save" 2> /dev/null || osascript -e 'tell application "System Events" to keystroke return'
 saved=""
 for _ in $(seq 40); do
