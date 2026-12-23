@@ -44,7 +44,9 @@ if arguments[1] == "mode", arguments.count == 4, let width = Int(arguments[2]), 
 /// A picture on white paper, or on none, `width` pixels wide
 func pixels(_ path: String, width: Int?, paper: Bool) -> (width: Int, height: Int, bytes: [UInt8]) {
     guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { die("\(path) is no picture", 1) }
-    let w = width ?? image.width, h = max(1, Int((Double(w) * Double(image.height) / Double(image.width)).rounded()))
+    let w: Int = width ?? image.width
+    let ratio = Double(image.height) / Double(image.width)
+    let h: Int = max(1, Int((Double(w) * ratio).rounded()))
     guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 4 * w, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { die("no memory", 1) }
     let page = CGRect(x: 0, y: 0, width: w, height: h)
     if paper {
@@ -57,14 +59,24 @@ func pixels(_ path: String, width: Int?, paper: Bool) -> (width: Int, height: In
 }
 if arguments[1] == "look", arguments.count == 3 {
     let p = pixels(arguments[2], width: nil, paper: false)
-    print("\(p.width)x\(p.height) corner \(p.bytes[3]) middle \(p.bytes[4 * (p.height / 2 * p.width + p.width / 2) + 3])")
+    let middle: Int = p.height / 2 * p.width + p.width / 2
+    print("\(p.width)x\(p.height) corner \(p.bytes[3]) middle \(p.bytes[4 * middle + 3])")
     exit(0)
 }
 if arguments[1] == "compare", arguments.count == 4 {
     let a = pixels(arguments[2], width: 600, paper: true), b = pixels(arguments[3], width: 600, paper: true)
+    // (in small steps: the compiler of Xcode 16 gives up on long expressions)
     var sum = 0
     let n = 600 * min(a.height, b.height)
-    for k in 0..<n { sum += (0..<3).map { abs(Int(a.bytes[4 * k + $0]) - Int(b.bytes[4 * k + $0])) }.max()! }
+    for k in 0..<n {
+        var most = 0
+        for c in 0..<3 {
+            let i: Int = 4 * k + c
+            let p = Int(a.bytes[i]), q = Int(b.bytes[i])
+            most = max(most, abs(p - q))
+        }
+        sum += most
+    }
     print(String(format: "%.2f", Double(sum) / Double(n)))
     exit(0)
 }
