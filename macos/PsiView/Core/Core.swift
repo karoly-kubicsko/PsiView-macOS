@@ -36,6 +36,8 @@ nonisolated final class CoreTask: @unchecked Sendable {
     deinit { pv_task_free(handle) }
     func cancel() { pv_task_cancel(handle) }
     var isCancelled: Bool { pv_task_cancelled(handle) }
+    /// How far a picture has got, from 0 to 1.
+    var progress: Double { pv_task_progress(handle) }
 }
 
 /// What can be shown as a surface or a slice.
@@ -165,6 +167,55 @@ nonisolated final class CoreSlice: @unchecked Sendable {
 
     /// Why there is no contour line in it; "" if there are some.
     func note(level: Double) -> String { text(from: pv_slice_note(handle, level)) }
+}
+
+/// How a picture is made and what it is saved as.
+nonisolated struct PictureOptions: Sendable {
+    enum Format: String, CaseIterable, Identifiable, Sendable {
+        case png, pdf, svg
+        var id: String { rawValue }
+        var title: String { rawValue.uppercased() }
+        fileprivate var number: Int { [Format.png: PV_PICTURE_PNG, .pdf: PV_PICTURE_PDF, .svg: PV_PICTURE_SVG][self]! }
+    }
+    var format = Format.png
+    /// Follow the light. Without it a PDF or SVG is a drawing of areas and lines, and a PNG is made by the graphics card.
+    var followsLight = false
+    var isTransparent = false
+    /// In pixels; of a drawing only the shape counts.
+    var width = 1600, height = 1200
+    /// The width of a PDF or SVG on paper
+    var centimetres = 17.4
+
+    static let dotsPerInch = 300.0
+    /// Made by the core, which can take a while, and not by the graphics card
+    var isSlow: Bool { followsLight || format != .png }
+    var shape: Double { Double(width) / Double(height) }
+}
+
+/// What a viewer shows, frozen for a picture. It does not change with the viewer and may be used on any thread.
+nonisolated final class CoreScene: @unchecked Sendable {
+    private let handle: OpaquePointer
+
+    @MainActor init(of viewer: CoreViewer, shape: Double, isTransparent: Bool) throws {
+        let viewer = viewer.handle
+        handle = try created { pv_scene_create(viewer, shape, isTransparent, $0) }
+    }
+    deinit { pv_scene_free(handle) }
+
+    /// The content of the file.
+    func picture(_ options: PictureOptions, task: CoreTask? = nil) throws -> Data {
+        var o = pv_picture_options()
+        o.format = Int32(options.format.number)
+        o.ray = options.followsLight
+        o.width = Int32(options.width)
+        o.height = Int32(options.height)
+        o.millimetres = 10 * options.centimetres
+        o.dots_per_inch = PictureOptions.dotsPerInch
+        let file = try created { pv_scene_export(handle, &o, task?.handle, $0) }
+        defer { pv_file_free(file) }
+        guard let bytes = pv_file_bytes(file) else { return Data() }
+        return Data(bytes: bytes, count: pv_file_size(file))
+    }
 }
 
 /// A pair of colours for the two signs of a function.

@@ -110,13 +110,7 @@ final class MetalRenderer {
     /// picture, whatever its shape.
     func picture(of viewer: CoreViewer, width: Int, height: Int, transparent: Bool, series: Int = 32) throws -> CGImage {
         let v = CoreViewer(copy: viewer)
-        let wide = max(viewer.viewport.freeWidth, 1), high = max(viewer.viewport.freeHeight, 1), ratio = Double(width) / Double(height)
-        if ratio * high >= wide {
-            v.setViewport(width: ratio * high, height: high, insets: Insets())
-        } else {   // a narrow picture gets more above and below: nothing at the sides is cut off
-            let more = 0.5 * (wide / ratio - high)
-            v.setViewport(width: wide, height: wide / ratio, insets: Insets(top: more, bottom: more))
-        }
+        v.shapePicture(Double(width) / Double(height))
         let b = try Buffers(device, width, height)
         guard let first = queue.makeCommandBuffer() else { throw RendererError(message: "Metal is not available at the moment.") }
         let list = v.picture

@@ -150,6 +150,8 @@ final class CoreViewer {
         viewport = Viewport(width: width, height: height, insets: insets)
         pv_viewer_set_viewport(handle, width, height, insets.left, insets.top, insets.right, insets.bottom)
     }
+    /// The view for a picture of another shape (width / height); everything in the free part of the view is in it.
+    func shapePicture(_ shape: Double) { pv_viewer_shape_picture(handle, shape) }
     func press(_ x: Double, _ y: Double) { pv_viewer_press(handle, x, y) }
     func drag(_ x: Double, _ y: Double) { pv_viewer_drag(handle, x, y, Self.now) }
     func move(_ x: Double, _ y: Double) { pv_viewer_drag_move(handle, x, y) }

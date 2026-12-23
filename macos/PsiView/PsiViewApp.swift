@@ -171,8 +171,16 @@ struct ViewerCommands: Commands {
             .disabled(focused == nil)
         }
         CommandGroup(before: .saveItem) {   // Close stays
-            Button("Save Picture…") { model?.showsPictureSheet = true }.keyboardShortcut("s").disabled(model == nil)
+            Button("Save Picture…") { model?.showsPictureSheet = true }.keyboardShortcut("s").disabled(model?.canMakePicture != true)
             Menu("Export") {
+                ForEach(PictureOptions.Format.allCases) { format in
+                    Button("Picture as \(format.title)…") {
+                        UserDefaults.standard.set(format.rawValue, forKey: PictureSheet.formatKey)
+                        model?.showsPictureSheet = true
+                    }
+                    .disabled(model?.canMakePicture != true)
+                }
+                Divider()
                 Button("Geometry as XYZ…") { if let model { FilePanels.exportXYZ(of: model) } }
                 Button("Every Geometry as XYZ…") { if let model { FilePanels.exportXYZ(of: model, everyGeometry: true) } }.disabled(model?.info?.sequences.isEmpty != false)
                 Divider()

@@ -7,11 +7,14 @@
 //   uitool inside NAME           whether that control lies inside its window
 //   uitool windows               the number of windows
 //   uitool shortcut KEY          the menu item with ⌘KEY
+//   uitool look FILE             of a picture: its size, and how opaque its corner and its middle are (0 to 255)
+//   uitool compare A B           how far two pictures differ on white paper: the mean of all pixels, from 0 to 255
 //
 // Exit status: 0 done, 1 not found, 2 usage, 3 ΨView does not run, 4 not allowed to use the accessibility interface.
 
 import AppKit
 import ApplicationServices
+import ImageIO
 
 func die(_ message: String, _ status: Int32) -> Never {
     FileHandle.standardError.write(Data(("uitool: " + message + "\n").utf8))
@@ -19,7 +22,7 @@ func die(_ message: String, _ status: Int32) -> Never {
 }
 
 let arguments = CommandLine.arguments
-guard arguments.count > 1 else { die("mode, text, press, click, inside, shortcut or windows", 2) }
+guard arguments.count > 1 else { die("mode, text, press, click, inside, shortcut, windows, look or compare", 2) }
 
 if arguments[1] == "mode", arguments.count == 4, let width = Int(arguments[2]), let height = Int(arguments[3]) {
     let display = CGMainDisplayID()
@@ -33,6 +36,35 @@ if arguments[1] == "mode", arguments.count == 4, let width = Int(arguments[2]), 
     CGConfigureDisplayWithDisplayMode(configuration, display, best, nil)
     let result = CGCompleteDisplayConfiguration(configuration, .permanently)
     print("chosen: \(best.width)x\(best.height) points, \(best.pixelWidth)x\(best.pixelHeight) pixels, \(result == .success ? "set" : "refused")")
+    exit(0)
+}
+
+/// A picture on white paper, or on none, `width` pixels wide
+func pixels(_ path: String, width: Int?, paper: Bool) -> (width: Int, height: Int, bytes: [UInt8]) {
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { die("\(path) is no picture", 1) }
+    let w = width ?? image.width, h = max(1, Int((Double(w) * Double(image.height) / Double(image.width)).rounded()))
+    guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 4 * w, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { die("no memory", 1) }
+    let page = CGRect(x: 0, y: 0, width: w, height: h)
+    if paper {
+        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(page)
+    }
+    context.interpolationQuality = .high
+    context.draw(image, in: page)
+    return (w, h, Array(UnsafeRawBufferPointer(start: context.data!, count: 4 * w * h)))
+}
+if arguments[1] == "look", arguments.count == 3 {
+    let p = pixels(arguments[2], width: nil, paper: false)
+    print("\(p.width)x\(p.height) corner \(p.bytes[3]) middle \(p.bytes[4 * (p.height / 2 * p.width + p.width / 2) + 3])")
+    exit(0)
+}
+if arguments[1] == "compare", arguments.count == 4 {
+    let a = pixels(arguments[2], width: 600, paper: true), b = pixels(arguments[3], width: 600, paper: true)
+    guard abs(a.height - b.height) <= 2 else { die("one picture is \(a.width)x\(a.height), the other \(b.width)x\(b.height)", 1) }
+    var sum = 0
+    let n = 600 * min(a.height, b.height)
+    for k in 0..<n { sum += (0..<3).map { abs(Int(a.bytes[4 * k + $0]) - Int(b.bytes[4 * k + $0])) }.max()! }
+    print(String(format: "%.2f", Double(sum) / Double(n)))
     exit(0)
 }
 
