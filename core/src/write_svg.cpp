@@ -71,6 +71,7 @@ std::string escaped(const std::string& s) { return replace_all(replace_all(repla
 std::string opacity(const char* name, double x) { return x > 0.9995 ? "" : std::string(" ") + name + "=\"" + format("%.3g", x) + "\""; }
 
 void put(std::string& out, const std::vector<Shape>& shapes, const Drawing& d) {
+    std::vector<const char*> ends;   // of the groups that are open
     for (const Shape& s : shapes) {
         switch (s.kind) {
             case Shape::Kind::area: out += "<path fill=\"" + hex(s.colour) + "\"" + opacity("fill-opacity", s.opacity) + " d=\"" + data_of(s.path) + "\"/>\n"; break;
@@ -100,8 +101,15 @@ void put(std::string& out, const std::vector<Shape>& shapes, const Drawing& d) {
                 // letters that look alike on every system
                 if (s.text == "labels") out += " font-family=\"Inter, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif\" font-weight=\"600\" text-anchor=\"middle\"";
                 out += ">\n";
+                // Safari, Quick Look and others with WebKit apply a mask to every path of a group, so that those that overlap add up.
+                // A group in it that is a little translucent makes them paint its paths first and mask them as one.
+                if (s.mask >= 0) out += "<g opacity=\"0.999\">\n";
+                ends.push_back(s.mask >= 0 ? "</g>\n</g>\n" : "</g>\n");
                 break;
-            case Shape::Kind::end: out += "</g>\n"; break;
+            case Shape::Kind::end:
+                out += ends.back();
+                ends.pop_back();
+                break;
         }
     }
 }

@@ -20,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q ninja-build libgtk-4-dev libadwaita-1-dev libepoxy-dev desktop-file-utils appstream \
-            xvfb openbox picom xdotool imagemagick dbus dbus-x11 libgl1-mesa-dri libegl1 fonts-inter
+            zlib1g-dev xvfb openbox picom xdotool imagemagick poppler-utils librsvg2-bin dbus dbus-x11 libgl1-mesa-dri libegl1 fonts-inter
           sudo locale-gen hu_HU.UTF-8   # numbers must not depend on a decimal comma
       - name: Build
         run: |
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build and test the core
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+          sudo apt-get update -q && sudo apt-get install -y -q ninja-build zlib1g-dev
           sudo locale-gen hu_HU.UTF-8
           sudo sysctl vm.mmap_rnd_bits=28   # the thread sanitizer of this compiler needs it
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPSIVIEW_BUILD_APP=OFF -DPSIVIEW_SANITIZE="${{ matrix.sanitizer }}"

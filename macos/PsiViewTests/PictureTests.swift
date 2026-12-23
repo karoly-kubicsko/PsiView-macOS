@@ -118,8 +118,7 @@ final class PictureTests: XCTestCase {
             let metal = try renderer.picture(of: v, width: width, height: height, transparent: isTransparent)
             let d = difference(drawn, try onPaper { $0.draw(metal, in: CGRect(x: 0, y: 0, width: width, height: height)) })
             print("SVG, transparent \(isTransparent): differs by \(d)")
-            // (its masks are not known to every version of the drawing code of the system)
-            if !isTransparent { XCTAssertLessThan(d, 3.5) }
+            XCTAssertLessThan(d, 3.5)
         }
     }
 

@@ -431,6 +431,7 @@ TEST(svg_files) {
     CHECK(is_well_formed(full));
     CHECK(clear.find("width=\"84mm\" height=\"63mm\" viewBox=\"0 0 480 360\"") != std::string::npos);
     CHECK_EQ(count(clear, "<mask "), 1u);
+    CHECK_EQ(count(clear, "mask=\"url(#opacity0)\">\n<g opacity=\"0.999\">"), 1u);   // for WebKit
     CHECK_EQ(count(clear, "id=\"background\""), 0u);
     // programs that know no masks show the picture with a background all the same
     CHECK_EQ(count(full, "<mask "), 0u);

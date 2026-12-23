@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "psiview/export.h"
 #include "psiview/readers.h"
 #include "psiview/text.h"
 #include "psiview/writers.h"
@@ -200,10 +201,10 @@ void Window::choose_file() {
     g_object_unref(dialog);
 }
 
-void Window::save_text(const std::string& title, const std::string& name, std::function<std::string()> text) {
+void Window::ask_where(const std::string& title, const std::string& name, std::function<void(Window&, const std::string& path)> then) {
     struct Request {
         GtkWidget* window;
-        std::function<std::string()> text;
+        std::function<void(Window&, const std::string&)> then;
     };
     GtkFileDialog* dialog = gtk_file_dialog_new();
     gtk_file_dialog_set_title(dialog, title.c_str());
@@ -216,20 +217,25 @@ void Window::save_text(const std::string& title, const std::string& name, std::f
             GFile* f = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
             const std::string path = chosen(f, error);
             Window* self = Window::of(r->window);
-            if (self && !path.empty()) {
-                const std::string content = r->text();
-                GError* failed = nullptr;
-                if (g_file_set_contents(path.c_str(), content.data(), static_cast<gssize>(content.size()), &failed)) {
-                    self->toast("Saved “" + path.substr(path.find_last_of('/') + 1) + "”");
-                } else {
-                    self->toast(std::string("The file could not be written: ") + failed->message);
-                    g_error_free(failed);
-                }
-            }
+            if (self && !path.empty()) r->then(*self, path);
             g_object_unref(r->window);
         },
-        new Request{GTK_WIDGET(g_object_ref(window_)), std::move(text)});
+        new Request{GTK_WIDGET(g_object_ref(window_)), std::move(then)});
     g_object_unref(dialog);
+}
+
+void Window::write(const std::string& content, const std::string& path) {
+    GError* failed = nullptr;
+    if (g_file_set_contents(path.c_str(), content.data(), static_cast<gssize>(content.size()), &failed)) {
+        toast("Saved “" + path.substr(path.find_last_of('/') + 1) + "”");
+    } else {
+        toast(std::string("The file could not be written: ") + failed->message);
+        g_error_free(failed);
+    }
+}
+
+void Window::save_text(const std::string& title, const std::string& name, std::function<std::string()> text) {
+    ask_where(title, name, [text = std::move(text)](Window& w, const std::string& path) { w.write(text(), path); });
 }
 
 void Window::export_xyz(bool all) {
@@ -300,31 +306,48 @@ void Window::copy_picture() {
 
 void Window::save_picture() {
     if (!renderer_ || !doc_) return;
-    // the size, then where
+    // the format, the size, then where
     AdwDialog* dialog = adw_dialog_new();
     adw_dialog_set_title(dialog, "Save Picture");
-    adw_dialog_set_content_width(dialog, 380);
+    adw_dialog_set_content_width(dialog, 420);
     struct Form {
         double screen_ratio, screen_height;
-        GtkWidget *shape, *size, *clear;
-        std::pair<int, int> pixels(guint which) const {
-            const guint k = adw_combo_row_get_selected(ADW_COMBO_ROW(shape));
-            const double ratios[] = {screen_ratio, 1, 4.0 / 3, 3.0 / 2, 16.0 / 9}, heights[] = {screen_height, 1080, 2160, 3600};
-            const double ratio = ratios[std::min(k, 4u)], height = heights[std::min(which, 3u)];
-            return {static_cast<int>(std::lround(height * ratio)), static_cast<int>(height)};
+        GtkWidget *format, *rendering, *shape, *size, *clear;
+        static guint chosen(GtkWidget* row) { return adw_combo_row_get_selected(ADW_COMBO_ROW(row)); }
+        PictureOptions options() const {
+            static const double heights[] = {0, 1080, 2160, 3600}, widths[] = {84, 174, 254};
+            PictureOptions o;
+            o.format = static_cast<PictureFormat>(std::min(chosen(format), 2u));
+            o.ray = chosen(rendering) == 1;
+            const double ratios[] = {screen_ratio, 1, 4.0 / 3, 3.0 / 2, 16.0 / 9}, ratio = ratios[std::min(chosen(shape), 4u)];
+            const guint k = chosen(size);
+            const double height = is_drawing() || k == 0 ? screen_height : heights[std::min(k, 3u)];
+            o.width = std::max(1, static_cast<int>(std::lround(height * ratio)));
+            o.height = std::max(1, static_cast<int>(height));
+            if (is_drawing()) o.millimetres = widths[std::min(k, 2u)];
+            return o;
         }
-        // the sizes in pixels follow the shape
-        void name_sizes() const {
-            static const char* const names[] = {"Screen", "Full HD", "4K", "Print"};
-            const guint chosen = std::min(adw_combo_row_get_selected(ADW_COMBO_ROW(size)), 3u);
+        // areas and lines: sharp at every size
+        bool is_drawing() const { return chosen(format) != 0 && chosen(rendering) == 0; }
+        static void fill(GtkWidget* row, const std::vector<std::string>& names, guint selected) {
             GtkStringList* list = gtk_string_list_new(nullptr);
-            for (guint k = 0; k < 4; ++k) {
-                const auto [w, h] = pixels(k);
-                gtk_string_list_append(list, (std::string(names[k]) + "  –  " + std::to_string(w) + " × " + std::to_string(h)).c_str());
-            }
-            adw_combo_row_set_model(ADW_COMBO_ROW(size), G_LIST_MODEL(list));
+            for (const std::string& n : names) gtk_string_list_append(list, n.c_str());
+            adw_combo_row_set_model(ADW_COMBO_ROW(row), G_LIST_MODEL(list));
             g_object_unref(list);
-            adw_combo_row_set_selected(ADW_COMBO_ROW(size), chosen);
+            adw_combo_row_set_selected(ADW_COMBO_ROW(row), std::min(selected, static_cast<guint>(names.size() - 1)));
+        }
+        // the sizes follow the shape, and are centimetres for a drawing
+        void name_sizes(guint selected) const {
+            const PictureOptions o = options();
+            const double ratio = static_cast<double>(o.width) / o.height;
+            std::vector<std::string> names;
+            if (is_drawing()) {
+                for (const auto& [name, w] : {std::pair{"One column", 8.4}, {"Two columns", 17.4}, {"Slide", 25.4}}) names.push_back(std::string(name) + "  –  " + pretty(w, 1) + " × " + pretty(w / ratio, 1) + " cm");
+            } else {
+                for (const auto& [name, h] : {std::pair{"Screen", screen_height}, {"Full HD", 1080.0}, {"4K", 2160.0}, {"Print", 3600.0}})
+                    names.push_back(std::string(name) + "  –  " + std::to_string(std::lround(h * ratio)) + " × " + std::to_string(std::lround(h)));
+            }
+            fill(size, names, selected);
         }
     };
     const Viewport& v = viewer_.viewport();
@@ -338,15 +361,21 @@ void Window::save_picture() {
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), row);
         return row;
     };
+    form->format = choice("Format");
+    form->rendering = choice("Rendering");
     form->shape = choice("Shape");
     form->size = choice("Size");
-    const char* const shapes[] = {"As on the screen", "Square", "4 : 3", "3 : 2", "16 : 9", nullptr};
-    GtkStringList* list = gtk_string_list_new(shapes);
-    adw_combo_row_set_model(ADW_COMBO_ROW(form->shape), G_LIST_MODEL(list));
-    g_object_unref(list);
-    form->name_sizes();
-    adw_combo_row_set_selected(ADW_COMBO_ROW(form->size), 2);
-    ui::on_notify(form->shape, "selected", [form] { form->name_sizes(); });
+    Form::fill(form->format, {"PNG", "PDF", "SVG"}, 0);
+    Form::fill(form->rendering, {"Draw (fast)", "Ray (slow)"}, 0);
+    Form::fill(form->shape, {"As on the screen", "Square", "4 : 3", "3 : 2", "16 : 9"}, 0);
+    form->name_sizes(2);
+    ui::on_notify(form->format, "selected", [form] {
+        const bool png = Form::chosen(form->format) == 0;
+        Form::fill(form->rendering, {png ? "Draw (fast)" : "Vector", "Ray (slow)"}, Form::chosen(form->rendering));
+        form->name_sizes(form->is_drawing() ? 1 : 2);
+    });
+    ui::on_notify(form->rendering, "selected", [form] { form->name_sizes(form->is_drawing() ? 1 : 2); });
+    ui::on_notify(form->shape, "selected", [form] { form->name_sizes(Form::chosen(form->size)); });
     form->clear = adw_switch_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(form->clear), "Transparent background");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), form->clear);
@@ -361,28 +390,53 @@ void Window::save_picture() {
     adw_dialog_set_child(dialog, view);
     adw_dialog_set_default_widget(dialog, save);
     ui::on(save, "clicked", [this, dialog, form] {
-        const auto [width, height] = form->pixels(adw_combo_row_get_selected(ADW_COMBO_ROW(form->size)));
+        const PictureOptions options = form->options();
         const bool transparent = adw_switch_row_get_active(ADW_SWITCH_ROW(form->clear));
         adw_dialog_close(dialog);
-        save_picture_as(width, height, transparent);
+        save_picture_as(options, transparent);
     });
     adw_dialog_present(dialog, window_);
 }
 
-void Window::save_picture_as(int width, int height, bool transparent) {
-    save_text("Save Picture", stem() + ".png", [this, width, height, transparent] {
-        gtk_gl_area_make_current(GTK_GL_AREA(view_));
-        int largest = 4096;
-        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &largest);
-        const double shrink = std::min(1.0, static_cast<double>(largest) / std::max(width, height));
-        GdkTexture* t = texture_of(renderer_->picture(viewer_, static_cast<int>(width * shrink), static_cast<int>(height * shrink), transparent, renderer_->software() ? 12 : 32));
-        GBytes* b = gdk_texture_save_to_png_bytes(t);
-        gsize n = 0;
-        const char* data = static_cast<const char*>(g_bytes_get_data(b, &n));
-        const std::string s(data, n);
-        g_bytes_unref(b);
-        g_object_unref(t);
-        request();
-        return s;
+void Window::end_picture_note() {
+    if (!picture_note_) return;
+    adw_toast_dismiss(picture_note_);
+    g_clear_object(&picture_note_);
+}
+
+void Window::save_picture_as(const PictureOptions& options, bool transparent) {
+    static const char* const endings[] = {".png", ".pdf", ".svg"};
+    const std::string name = stem() + endings[static_cast<int>(options.format)];
+    if (!options.ray && options.format == PictureFormat::png) {   // at once, by the graphics card
+        save_text("Save Picture", name, [this, options, transparent] {
+            gtk_gl_area_make_current(GTK_GL_AREA(view_));
+            int largest = 4096;
+            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &largest);
+            const double shrink = std::min(1.0, static_cast<double>(largest) / std::max(options.width, options.height));
+            const Image im = renderer_->picture(viewer_, std::max(1, static_cast<int>(options.width * shrink)), std::max(1, static_cast<int>(options.height * shrink)), transparent, renderer_->software() ? 12 : 32);
+            request();
+            return write_png(im, options.dots_per_inch);
+        });
+        return;
+    }
+    const auto scene = std::make_shared<const Scene>(freeze(viewer_, static_cast<double>(options.width) / options.height, transparent));
+    ask_where("Save Picture", name, [options, scene](Window& w, const std::string& path) {
+        // in the background; the view can be used meanwhile
+        w.end_picture_note();
+        w.picture_note_ = adw_toast_new("Making the picture …");
+        g_object_ref(w.picture_note_);
+        adw_toast_set_timeout(w.picture_note_, 0);
+        adw_toast_set_button_label(w.picture_note_, "Stop");
+        g_signal_connect(w.picture_note_, "button-clicked", G_CALLBACK(+[](AdwToast*, gpointer window) {
+            if (Window* self = Window::of(window)) self->picture_work_.cancel();
+        }), w.window_);
+        adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(w.toasts_), w.picture_note_);
+        const auto content = std::make_shared<std::string>();
+        w.picture_work_.run([=](const Task& task) { *content = export_picture(*scene, options, &task); },
+                            [&w, content, path](const std::string& error) {
+                                w.end_picture_note();
+                                if (error.empty()) w.write(*content, path);
+                                else w.toast("The picture could not be made: " + error);
+                            });
     });
 }

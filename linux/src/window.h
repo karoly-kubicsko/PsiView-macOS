@@ -12,6 +12,7 @@
 #include "charts.h"
 #include "gl_renderer.h"
 #include "psiview/analysis.h"
+#include "psiview/export.h"
 #include "psiview/viewer.h"
 #include "ui.h"
 #include "worker.h"
@@ -80,11 +81,14 @@ private:
     void apply(const Options& o);
     void choose_file();
     void save_picture();
-    void save_picture_as(int width, int height, bool transparent);
+    void save_picture_as(const psiview::PictureOptions& options, bool transparent);
+    void end_picture_note();
     void copy_picture();
     void export_xyz(bool all);
     void export_cube();
     void export_obj();
+    void ask_where(const std::string& title, const std::string& name, std::function<void(Window&, const std::string& path)> then);
+    void write(const std::string& content, const std::string& path);
     void save_text(const std::string& title, const std::string& name, std::function<std::string()> text);
     std::string stem() const;
 
@@ -92,6 +96,7 @@ private:
     std::optional<Options> pending_;
     GtkWidget* window_ = nullptr;
     GtkWidget* toasts_ = nullptr;
+    AdwToast* picture_note_ = nullptr;   // while a picture is being made
     GtkWidget* overlay_ = nullptr;
     GtkWidget* view_ = nullptr;       // the GtkGLArea
     std::unique_ptr<GLRenderer> renderer_;
@@ -136,7 +141,7 @@ private:
     GtkWidget *sequence_group_ = nullptr, *sequence_title_ = nullptr, *modes_group_ = nullptr, *no_motion_ = nullptr;
 
     // the surface
-    Worker loading_, surface_work_, slice_work_;
+    Worker loading_, surface_work_, slice_work_, picture_work_;
     std::optional<psiview::FieldChoice> choice_;
     std::shared_ptr<const psiview::SampledField> field_;
     std::shared_ptr<const psiview::Field> paint_;
