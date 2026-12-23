@@ -6,11 +6,11 @@
 
 ΨView shows the results of quantum-chemical calculations: molecules, orbitals, electron and spin densities, electrostatic potentials, normal modes, optimisations and scans. It is the viewer that belongs to [ΨLab](https://github.com/karoly-kubicsko/PsiLab-macOS) and opens its output files directly; it also reads the files of Gaussian, ORCA, Psi4, Molpro, CFOUR, Turbomole, PySCF and others.
 
-![ΨView on macOS](docs/macos-benzene.jpg)
+![ΨView on macOS](docs/macos-benzene.png)
 
 | | |
 |---|---|
-| ![Potential of caffeine, on Linux](docs/linux-caffeine.jpg) | ![Hydrogen atom, on macOS](docs/macos-hydrogen.jpg) |
+| ![Potential of caffeine, on Linux](docs/linux-caffeine.jpg) | ![Hydrogen atom, on macOS](docs/macos-hydrogen.png) |
 
 ## What it does
 
