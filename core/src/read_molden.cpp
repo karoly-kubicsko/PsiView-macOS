@@ -483,6 +483,7 @@ Document read_molden(const std::string& text) {
         if (f.positions.size() == d.atoms.size()) good.push_back(std::move(f));
         else ++skipped;
     }
+    if (skipped) d.warnings.push_back(std::to_string(skipped) + (skipped == 1 ? " geometry" : " geometries") + " of the file with another number of atoms " + (skipped == 1 ? "is" : "are") + " not shown.");
     if (good.size() > 1) {
         Sequence s;
         s.kind = energies.size() >= good.size() ? Sequence::Kind::optimisation : Sequence::Kind::trajectory;

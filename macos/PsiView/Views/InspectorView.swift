@@ -125,7 +125,7 @@ struct InspectorView: View {
                     Slider(value: Binding { model.sliceOffset } set: { model.sliceOffset = abs($0) < 0.12 ? 0 : $0 }, in: -6...6).labelsHidden().accessibilityLabel("Offset")
                 }
                 if !model.sliceNote.isEmpty { Note(model.sliceNote) }
-                Button("Look at It Face On") { model.faceSlice() }.buttonStyle(.borderless)
+                Button("Look at It Face On") { model.faceSlice() }.buttonStyle(.borderless).foregroundStyle(.tint)
             }
         }
     }

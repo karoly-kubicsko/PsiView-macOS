@@ -55,24 +55,31 @@ show() {
     check "$name" "$@"
 }
 
+inside() {   # the controls that must be in view
+    for control in "$@"; do
+        trouble="$("$UI" inside "$control" 2>&1)" || fail "$trouble"
+    done
+}
 press() { "$UI" press "$1" || fail "«${1}» cannot be pressed"; }
 
 show 01-welcome "" "Molecules and orbitals in 3D" "Open a File…" "Benzene" "Hydrogen atom"
 press "Benzene"
 check 02-benzene "benzene" "Orbital 21 (HOMO)" "Electron density" "LUMO+3" "Isovalue"
+inside "Molecule" "Orbital energy levels" "Isovalue"
 press "Motion"
-check 03-benzene-modes "Normal modes" "cm⁻¹" "Amplitude" "Playback"
+check 03-benzene-motion "Geometry optimisation (3)" "Step 3 of 3" "Normal modes" "cm⁻¹" "Playback"
 press "Molecule"
 check 04-benzene-molecule "Coordinates (Å)" "Basis functions" "C₆H₆"
 show 05-water-lumo-slice "-example water -show LUMO -slice YES" "Orbital 6 (LUMO)" "Molecular plane" "Offset"
 press "Save Picture"
-check 06-picture-sheet "Shape" "Size" "Transparent background" "Save…"
+check 06-picture-sheet "Shape" "Size" "Transparent background" "Save…" "4K – "
 show 07-caffeine-potential-dark "-example caffeine -appearanceChoice dark" "Electrostatic potential. The surface encloses 99" "Potential on the surface"
 show 08-formaldehyde-nodal-plane "-example formaldehyde -show LUMO -slice YES" "This is a nodal plane"
 show 09-allyl-spin "-example allyl-radical" "Spin density. The surface encloses" "UHF canonical alpha orbitals"
 show 10-ammonia-mode "-example ammonia-inversion" "Normal modes" "Arrows"
 show 11-peroxide-scan "-example hydrogen-peroxide-torsion" "Relaxed scan" "Playback"
 show 12-hydrogen "-example hydrogen" "Hydrogen atom" "3d z², ε = −0.05556" "Orbital energy levels"
+inside "Molecule" "Orbital energy levels" "Isovalue"
 show 13-measurement "-example water -show none -page molecule -atoms 1,0,2" "Angle H2–O1–H3" "104.17°"
 
 # files from the Finder: the first into the welcome page, the second into a window of its own

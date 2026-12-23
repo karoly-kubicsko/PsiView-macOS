@@ -369,6 +369,10 @@ void Window::connect_view() {
     g_signal_connect(drag, "drag-end", G_CALLBACK(+[](GtkGestureDrag*, double, double, Window* self) {
                          if (self->drag_button_ < 100) {
                              if (self->drag_button_ == 1 && !self->welcome_) {
+                                 // a double click beside the molecule resets the view
+                                 const bool beside = self->viewer_.atom_at(self->drag_x_, self->drag_y_) < 0;
+                                 if (beside && self->now() - self->clicked_beside_ < 0.4) self->viewer_.reset_view();
+                                 self->clicked_beside_ = beside ? self->now() : -1;
                                  self->viewer_.click(self->drag_x_, self->drag_y_);
                                  self->update_measurement();
                              }

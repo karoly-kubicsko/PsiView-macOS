@@ -45,7 +45,6 @@ extension FocusedValues {
 struct ViewerWindow: View {
     static let id = "viewer"
     @State private var model: ViewerModel?
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Group {
@@ -59,7 +58,7 @@ struct ViewerWindow: View {
         .onAppear {
             guard model == nil else { return }
             let new = ViewerModel()
-            AppDelegate.shared?.register(new) { openWindow(id: ViewerWindow.id) }
+            AppDelegate.shared?.register(new)
             if !PendingFiles.shared.urls.isEmpty {
                 FilePanels.open(PendingFiles.shared.urls.removeFirst(), in: new)
             } else if !new.openLaunchArguments() {
@@ -84,15 +83,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppDelegate.shared = self
     }
 
-    func register(_ model: ViewerModel, openWindow: @escaping () -> Void) {
+    func register(_ model: ViewerModel) {
         models.removeAll { $0.model == nil }
         models.append(Weak(model: model))
-        self.openWindow = openWindow
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        // a new window for every launch: files are opened again from File ▸ Open Recent
-        UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
+    /// The menus hand over how a window is opened: the application may have been started by a file, and has none then.
+    func connect(_ open: @escaping () -> Void) {
+        let isFirst = openWindow == nil
+        openWindow = open
+        if isFirst, !PendingFiles.shared.urls.isEmpty { Task { for _ in PendingFiles.shared.urls { open() } } }
     }
 
     /// Files from the Finder and the Dock: into the window that shows the welcome page, else into windows of their own.
@@ -102,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 FilePanels.open(url, in: empty)
             } else {
                 PendingFiles.shared.urls.append(url)
-                openWindow?()   // before the first window has appeared it takes the file itself
+                openWindow?()
             }
         }
     }
@@ -149,6 +149,7 @@ struct ViewerCommands: Commands {
     private var model: ViewerModel? { focused.flatMap { $0.isWelcome ? nil : $0 } }
 
     var body: some Commands {
+        let _ = AppDelegate.shared?.connect { openWindow(id: ViewerWindow.id) }
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openSeparateWindow() }.keyboardShortcut("n")
             Button("New Tab") { openTab() }.keyboardShortcut("t")

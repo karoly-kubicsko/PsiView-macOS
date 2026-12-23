@@ -163,13 +163,14 @@ struct PictureSheet: View {
                     Picker("Shape", selection: $shape) { ForEach(Shape.allCases) { Text($0.title).tag($0) } }
                     Picker("Size", selection: $height) {
                         ForEach([(720, "Screen"), (1080, "Full HD"), (2160, "4K"), (3600, "Print")], id: \.0) { h, name in
-                            Text("\(name) – \(Int((Double(h) * shape.ratio(model.viewer.viewport)).rounded())) × \(h)").tag(h)
+                            Text(verbatim: "\(name) – \(Int((Double(h) * shape.ratio(model.viewer.viewport)).rounded())) × \(h)").tag(h)
                         }
                     }
                     Toggle("Transparent background", isOn: $isTransparent)
                 }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
             .scrollDisabled(true)
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).secondaryActionStyle()

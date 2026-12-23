@@ -52,10 +52,10 @@ extension View {
         background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: cornerRadius))
     }
 
-    /// The scene reaches under the toolbar (from macOS 26 on that is so by itself).
+    /// The scene reaches under the toolbar.
     @ViewBuilder
     func clearToolbar() -> some View {
-        if #available(macOS 26, *) { self } else { toolbarBackground(.hidden, for: .windowToolbar) }
+        if #available(macOS 15, *) { toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } else { toolbarBackground(.hidden, for: .windowToolbar) }
     }
 }
 

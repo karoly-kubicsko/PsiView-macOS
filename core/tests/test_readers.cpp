@@ -262,4 +262,13 @@ TEST(written_files_can_be_read) {
     CHECK_NEAR(distance(w.grid.point(2, 1, 0), g.point(0, 1, 2)), 0, 1e-6);
 }
 
+TEST(molden_geometries_with_other_atoms) {
+    const std::string h2 = "2\n\nH 0 0 0\nH 0 0 0.74\n", longer = "2\n\nH 0 0 0\nH 0 0 0.80\n", h3 = "3\n\nH 0 0 0\nH 0 0 1\nH 0 0 2\n";
+    const Document d = read_text("[Molden Format]\n[Atoms] Angs\nH 1 1 0 0 0\nH 2 1 0 0 0.74\n[GEOMETRIES] XYZ\n" + h2 + h3 + longer, "h2.molden");
+    CHECK_EQ(d.sequences.size(), 1u);
+    CHECK_EQ(d.sequences.at(0).frames.size(), 2u);
+    CHECK_EQ(d.warnings.size(), 1u);
+    CHECK_EQ(d.warnings.at(0), "1 geometry of the file with another number of atoms is not shown.");
+}
+
 TEST_MAIN

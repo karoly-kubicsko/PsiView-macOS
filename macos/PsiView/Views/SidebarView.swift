@@ -23,6 +23,8 @@ struct SidebarView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.sidebarRowSize, .small)
+        .toolbar(removing: model.isWelcome ? .sidebarToggle : nil)
         .safeAreaInset(edge: .top, spacing: 0) {
             CapsulePicker(label: "Page", choices: ViewerModel.Page.allCases.map { ($0, $0.title) }, selected: model.page) { model.select(page: $0) }
                 .padding(.horizontal, 14)
@@ -38,10 +40,11 @@ struct Note: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
+        // no fixed height: proposed a narrow width, a long text would make the whole window taller than the screen
         Text(text)
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
     }
 }
@@ -72,7 +75,7 @@ private struct MoleculePage: View {
                         HStack {
                             Text("Nuclear charge Z").foregroundStyle(.secondary)
                             Spacer()
-                            Text("\(model.nuclearCharge)").monospacedDigit()
+                            Text(verbatim: "\(model.nuclearCharge)").monospacedDigit()
                         }
                     }
                 }
@@ -207,7 +210,7 @@ private struct OrbitalRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("\(orbital.number)").foregroundStyle(.secondary).frame(minWidth: 24, alignment: .trailing)
+            Text(verbatim: "\(orbital.number)").foregroundStyle(.secondary).frame(minWidth: 24, alignment: .trailing)
             Text(name)
                 .fontWeight(isSelected || orbital.isFrontier ? .semibold : .regular)
                 .foregroundStyle(orbital.isFrontier && !isSelected ? Color.accentColor : Color.primary)
@@ -274,7 +277,7 @@ private struct MotionPage: View {
                 ForEach(info.modes.indices, id: \.self) { k in
                     let mode = info.modes[k]
                     HStack(spacing: 8) {
-                        Text("\(k + 1)").foregroundStyle(.secondary).frame(minWidth: 24, alignment: .trailing)
+                        Text(verbatim: "\(k + 1)").foregroundStyle(.secondary).frame(minWidth: 24, alignment: .trailing)
                         Text(mode.symmetry).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                         Text(mode.number).foregroundStyle(mode.isImaginary ? Color.red : Color.primary)
                         Text(mode.irIntensity.map { fixed($0, 1) } ?? "").foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)

@@ -3,6 +3,7 @@
 //   uitool mode WIDTH HEIGHT     the screen mode nearest to this size
 //   uitool text                  every text in ΨView's windows: values, titles, descriptions; one per line
 //   uitool press NAME            presses the first control with this title or description
+//   uitool inside NAME           whether that control lies inside its window
 //   uitool windows               the number of windows
 //
 // Exit status: 0 done, 1 not found, 2 usage, 3 ΨView does not run, 4 not allowed to use the accessibility interface.
@@ -16,7 +17,7 @@ func die(_ message: String, _ status: Int32) -> Never {
 }
 
 let arguments = CommandLine.arguments
-guard arguments.count > 1 else { die("mode, text, press or windows", 2) }
+guard arguments.count > 1 else { die("mode, text, press, inside or windows", 2) }
 
 if arguments[1] == "mode", arguments.count == 4, let width = Int(arguments[2]), let height = Int(arguments[3]) {
     let display = CGMainDisplayID()
@@ -40,6 +41,15 @@ func attribute(_ e: AXUIElement, _ name: String) -> AnyObject? {
     return AXUIElementCopyAttributeValue(e, name as CFString, &value) == .success ? value : nil
 }
 func string(_ e: AXUIElement, _ name: String) -> String { (attribute(e, name) as? String) ?? "" }
+func frame(_ e: AXUIElement) -> CGRect {
+    var origin = CGPoint.zero, size = CGSize.zero
+    if let p = attribute(e, kAXPositionAttribute) { AXValueGetValue(p as! AXValue, .cgPoint, &origin) }
+    if let s = attribute(e, kAXSizeAttribute) { AXValueGetValue(s as! AXValue, .cgSize, &size) }
+    return CGRect(origin: origin, size: size)
+}
+func isNamed(_ e: AXUIElement, _ name: String) -> Bool {
+    [string(e, kAXTitleAttribute), string(e, kAXDescriptionAttribute), string(e, kAXIdentifierAttribute)].contains(name)
+}
 func children(_ e: AXUIElement) -> [AXUIElement] { (attribute(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
 
 /// Depth first; false stops
@@ -70,13 +80,25 @@ case "press" where arguments.count == 3:
     var found = false
     for window in windows where !found {
         walk(window) { e in
-            guard [string(e, kAXTitleAttribute), string(e, kAXDescriptionAttribute), string(e, kAXIdentifierAttribute)].contains(arguments[2]) else { return true }
+            guard isNamed(e, arguments[2]) else { return true }
             guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else { return true }
             found = true
             return false
         }
     }
     if !found { die("no control named \(arguments[2]) can be pressed", 1) }
+case "inside" where arguments.count == 3:
+    for window in windows {
+        var place: CGRect?
+        walk(window) { e in
+            if isNamed(e, arguments[2]) { place = frame(e) }
+            return place == nil
+        }
+        guard let place else { continue }
+        if place.isEmpty || !frame(window).contains(place) { die("\(arguments[2]) at \(place) is not inside the window at \(frame(window))", 1) }
+        exit(0)
+    }
+    die("no control named \(arguments[2])", 1)
 default:
-    die("mode, text, press or windows", 2)
+    die("mode, text, press, inside or windows", 2)
 }

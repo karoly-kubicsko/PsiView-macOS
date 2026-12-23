@@ -164,4 +164,5 @@ private:
     bool welcome_ = false;
     double drag_x_ = 0, drag_y_ = 0, pointer_x_ = 0, pointer_y_ = 0, pinch_ = 1;
     guint drag_button_ = 0;
+    double clicked_beside_ = -1;      // when, for double clicks
 };

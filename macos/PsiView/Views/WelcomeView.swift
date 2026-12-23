@@ -34,7 +34,7 @@ struct WelcomeView: View {
             .padding(.top, 8)
         }
         .padding(28)
-        .frame(width: 560)
+        .frame(width: 630)
         .glassPanel(cornerRadius: 30)
     }
 
