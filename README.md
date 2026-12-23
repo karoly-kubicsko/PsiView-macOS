@@ -47,7 +47,7 @@ Files that hold orbitals: ΨLab writes them into every output file. Gaussian: `f
 
 ### macOS 14 or later
 
-The workflow [macOS](../../actions/workflows/macos.yml) builds a universal application (Apple silicon and Intel); it is the artifact *ΨView-app* of every run. It is signed ad hoc, not notarised: the first time, open it with a right click ▸ *Open*, or allow it in *System Settings ▸ Privacy & Security*.
+The [latest release](../../releases/latest) has the application for Apple silicon and Intel, `PsiView-….app.zip`: unzip it and move ΨView to *Applications*. It is not notarised by Apple, so macOS stops it the first time: open it once, then choose *Open Anyway* in *System Settings ▸ Privacy & Security*.
 
 To build it, with Xcode 26:
 
@@ -61,7 +61,13 @@ Liquid Glass appears on macOS 26; macOS 14 and 15 show materials instead.
 
 ### Linux
 
-The workflow [Linux](../../actions/workflows/linux.yml) builds a package for Ubuntu 24.04 and later, and an archive (artifact *psiview-linux*). To build it, on Ubuntu 24.04 or any system with GTK 4.14 and libadwaita 1.5:
+The [latest release](../../releases/latest) has a package for Ubuntu 24.04 and later (x86-64). To install it, in the folder of the file:
+
+```bash
+sudo apt install ./psiview_*_amd64.deb
+```
+
+For other systems with GTK 4.14 and libadwaita 1.5 there is an archive: unpack it and start `usr/bin/psiview` in it. To build ΨView, on Ubuntu 24.04 or any system with these libraries:
 
 ```bash
 sudo apt install cmake ninja-build g++ libgtk-4-dev libadwaita-1-dev libepoxy-dev
@@ -120,6 +126,8 @@ cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
 ```
 
 runs the tests of the core and of the OpenGL renderer; the tests of the macOS application run in Xcode (<kbd>⌘U</kbd>).
+
+The workflow [CI](../../actions/workflows/ci.yml) builds and tests everything for every pull request and for `main`; the applications are artifacts of each run. On `main` it also publishes the release of a version that has none yet: a new version is published by merging a change that raises it (`CMakeLists.txt`, `macos/project.yml` and the metainfo file in `linux/data`) and describes it in [CHANGELOG.md](CHANGELOG.md).
 
 ## Third-party software
 
