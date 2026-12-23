@@ -1,0 +1,68 @@
+name: Linux
+
+# ΨView for Linux and the portable core: build, tests (also with sanitizers), packages, and a smoke test of the application
+# on a virtual screen.
+
+on:
+  workflow_call:   # by ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  application:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Libraries and tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build libgtk-4-dev libadwaita-1-dev libepoxy-dev desktop-file-utils appstream \
+            xvfb openbox picom xdotool imagemagick dbus dbus-x11 libgl1-mesa-dri libegl1 fonts-inter
+          sudo locale-gen hu_HU.UTF-8   # numbers must not depend on a decimal comma
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure -j 4
+      - name: Packages
+        run: |
+          (cd build && cpack -G "DEB;TGZ")
+          sudo apt-get install -y ./build/psiview_*.deb
+          psiview --version
+          psiview /usr/share/psiview/examples/water.out --picture installed.png
+      - name: Smoke test
+        run: bash linux/ci/smoke.sh /usr/bin/psiview smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: psiview-linux
+          path: |
+            build/psiview_*.deb
+            build/psiview-*.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: smoke-linux
+          path: smoke
+          if-no-files-found: warn
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["address,undefined", "thread"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and test the core
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+          sudo locale-gen hu_HU.UTF-8
+          sudo sysctl vm.mmap_rnd_bits=28   # the thread sanitizer of this compiler needs it
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPSIVIEW_BUILD_APP=OFF -DPSIVIEW_SANITIZE="${{ matrix.sanitizer }}"
+          cmake --build build
+          ctest --test-dir build --output-on-failure -j 4

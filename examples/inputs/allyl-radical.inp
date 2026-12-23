@@ -1,0 +1,17 @@
+# Allyl radical, UHF/6-31G*: the spin density of a delocalised radical
+method = HF
+reference = UHF
+basis  = 6-31G*
+job    = opt
+title  = allyl radical
+
+* xyz 0 2
+C   0.000000   0.000000   0.440000
+C   0.000000   1.220000  -0.195000
+C   0.000000  -1.220000  -0.195000
+H   0.000000   0.000000   1.520000
+H   0.000000   2.150000   0.345000
+H   0.000000  -2.150000   0.345000
+H   0.000000   1.290000  -1.270000
+H   0.000000  -1.290000  -1.270000
+*

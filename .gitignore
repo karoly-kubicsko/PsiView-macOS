@@ -1,0 +1,24 @@
+# Build folders
+build/
+build-*/
+Testing/
+*.o
+*.a
+__pycache__/
+.venv/
+
+# Xcode; the project is generated from macos/project.yml
+macos/PsiView.xcodeproj/
+macos/PsiView.entitlements
+macos/PsiView-Info.plist
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+.build/
+
+# Output of the smoke tests
+smoke/
+.DS_Store
+.vscode/
+.idea/

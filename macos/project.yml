@@ -1,0 +1,172 @@
+# XcodeGen spec of ΨView for macOS (https://github.com/yonaskolb/XcodeGen):
+#
+#     brew install xcodegen
+#     cd macos && xcodegen generate     # writes PsiView.xcodeproj, which is not committed
+#
+# The settings follow those of ΨLab (xcode/project.yml there): Swift 6 with the main actor by default, sandbox, hardened
+# runtime, ad-hoc signature. Needs Xcode 26 (the glass of macOS 26); runs from macOS 14 on.
+name: PsiView
+
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_VERSION: "6.0"
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/PsiView/PsiView-Bridging-Header.h"
+    HEADER_SEARCH_PATHS: "$(SRCROOT)/../core/include"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+
+targets:
+  PsiView:
+    type: application
+    platform: macOS
+    scheme:
+      testTargets:
+        - PsiViewTests
+
+    sources:
+      - path: PsiView
+        name: App
+        excludes:
+          - "Renderer/Shaders.msl"
+          - "AppIcon.icon"
+          - "AppIcon.icon/**"
+      # The shaders are compiled when the application starts: no Metal toolchain is needed to build.
+      - path: PsiView/Renderer/Shaders.msl
+        buildPhase: resources
+      # The icon in layers for the glass of macOS 26 (Icon Composer).
+      - path: PsiView/AppIcon.icon
+        type: file
+        buildPhase: resources
+      - path: ../core/src
+        name: Core
+      - path: ../core/include
+        name: CoreHeaders
+        buildPhase: none
+      # Contents/Resources/examples
+      - path: ../examples
+        type: folder
+        buildPhase: resources
+
+    # The icon with every size up to 1024 pixels for macOS 14 and 15: the asset-catalog compiler of Xcode 26 writes the
+    # small ones only (from ΨLab).
+    postBuildScripts:
+      - name: "AppIcon.icns with every size"
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          set -euo pipefail
+          SET="$DERIVED_FILE_DIR/AppIcon.iconset"
+          mkdir -p "$SET"
+          cp "$SRCROOT"/PsiView/Assets.xcassets/AppIcon.appiconset/*.png "$SET/"
+          iconutil --convert icns "$SET" --output "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/AppIcon.icns"
+
+    entitlements:
+      path: PsiView.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+
+    info:
+      path: PsiView-Info.plist
+      properties:
+        CFBundleDisplayName: "ΨView"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleIconFile: AppIcon
+        LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
+        LSApplicationCategoryType: public.app-category.education
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: "Orbitals and densities"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [org.molden.molden, com.gaussian.fchk, com.gaussian.cube]
+          - CFBundleTypeName: "Molecule"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [net.sourceforge.openbabel.xyz, net.sourceforge.openbabel.pdb, net.sourceforge.openbabel.mdl, net.sourceforge.openbabel.mol2, com.gaussian.input]
+          - CFBundleTypeName: "Results and input of a calculation"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            CFBundleTypeExtensions: [out, log, json, inp, com, input, txt]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.molden.molden
+            UTTypeDescription: "Molden orbitals"
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification: {public.filename-extension: [molden, molf, mold]}
+          - UTTypeIdentifier: com.gaussian.fchk
+            UTTypeDescription: "Gaussian formatted checkpoint"
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification: {public.filename-extension: [fchk, fch]}
+          - UTTypeIdentifier: com.gaussian.cube
+            UTTypeDescription: "Gaussian cube file"
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification: {public.filename-extension: [cube, cub]}
+          - UTTypeIdentifier: com.gaussian.input
+            UTTypeDescription: "Gaussian input"
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification: {public.filename-extension: [gjf, gau]}
+          - UTTypeIdentifier: net.sourceforge.openbabel.xyz
+            UTTypeDescription: "Molecule (XYZ)"
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification: {public.filename-extension: [xyz]}
+          - UTTypeIdentifier: net.sourceforge.openbabel.pdb
+            UTTypeDescription: "Molecule (Protein Data Bank)"
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification: {public.filename-extension: [pdb, ent]}
+          - UTTypeIdentifier: net.sourceforge.openbabel.mdl
+            UTTypeDescription: "Molecule (MDL Molfile)"
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification: {public.filename-extension: [mol, sdf, sd]}
+          - UTTypeIdentifier: net.sourceforge.openbabel.mol2
+            UTTypeDescription: "Molecule (Tripos MOL2)"
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification: {public.filename-extension: [mol2]}
+
+    settings:
+      base:
+        # The visible name is ΨView; identifiers stay ASCII.
+        PRODUCT_NAME: "ΨView"
+        PRODUCT_MODULE_NAME: PsiView
+        PRODUCT_BUNDLE_IDENTIFIER: org.psilab.PsiView
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The icon phase reads the asset catalog and writes into the bundle.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        ENABLE_HARDENED_RUNTIME: YES
+        # The portable core.
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        CLANG_CXX_LIBRARY: libc++
+        SYSTEM_HEADER_SEARCH_PATHS: "$(SRCROOT)/../third_party"
+        GCC_PREPROCESSOR_DEFINITIONS: '$(inherited) PSIVIEW_VERSION=\"$(MARKETING_VERSION)\"'
+      configs:
+        Release:
+          GCC_OPTIMIZATION_LEVEL: "3"
+        Debug:
+          # the core would be too slow without optimisation
+          GCC_OPTIMIZATION_LEVEL: "2"
+
+  PsiViewTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: PsiViewTests
+    dependencies:
+      - target: PsiView
+    settings:
+      base:
+        PRODUCT_NAME: PsiViewTests
+        PRODUCT_BUNDLE_IDENTIFIER: org.psilab.PsiViewTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ΨView.app/Contents/MacOS/ΨView"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        # XCTestCase's initialisers are not isolated: the test classes are marked @MainActor instead (as in ΨLab).
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated

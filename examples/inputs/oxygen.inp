@@ -1,0 +1,6 @@
+# Triplet oxygen, UMP2/cc-pVDZ
+molecule = O2
+method = MP2
+reference = UHF
+basis  = cc-pVDZ
+job    = energy
