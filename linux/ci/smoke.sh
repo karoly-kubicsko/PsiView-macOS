@@ -26,6 +26,7 @@ openbox > "$WORK/openbox.log" 2>&1 &
 picom --backend xrender --config /dev/null > "$WORK/picom.log" 2>&1 &
 sleep 0.5
 
+SETTINGS="$XDG_CONFIG_HOME/psiview/settings.ini"
 APP=""
 NAME=""
 start() {   # NAME ARGUMENTS ...
@@ -75,6 +76,7 @@ xdotool key F9 shift+F9
 sleep 1.5
 look 06-benzene-without-panels
 stop
+rm "$SETTINGS"   # which hides the panels now
 start 07-water-slice "$EXAMPLES/water.out" --slice 1
 look 07-water-slice
 xdotool key ctrl+s
@@ -82,7 +84,36 @@ sleep 3
 look 08-save-picture
 xdotool key Escape
 sleep 1
+# a point typed into the isovalue is not the key for the next orbital: HOMO stays chosen in the list
+homo() { import -window root "$WORK/list.png" && convert "$WORK/list.png" -crop 40x12+185+577 +repage -format '%[fx:int(255*mean.r)]' info:; }   # the red of its row: less if it is chosen
+xdotool mousemove 1195 154 click --repeat 3 --delay 60 1
+sleep 1
+before=$(homo)
+xdotool type --delay 80 "0.05"
+sleep 1.5
+typed=$(homo)
+xdotool key Return
+sleep 0.5
+xdotool key period
+sleep 1.5
+moved=$(homo)
+if [ "$typed" -gt $((before + 12)) ]; then fail "isovalue: typing a number has changed the orbital ($before, $typed)"
+elif [ "$moved" -le $((before + 12)) ]; then fail "isovalue: the key for the next orbital does nothing ($before, $moved)"
+else note "passed isovalue ($before, $typed, $moved)"; fi
 stop
+# options are for one run: the settings of the user stay
+mkdir -p "$(dirname "$SETTINGS")"
+printf '[style]\nrepresentation=2\npalette=3\n[window]\nappearance=1\n' > "$SETTINGS"
+start settings "$EXAMPLES/water.out" --labels numbers --background dark
+xdotool key F9
+sleep 1.5
+stop
+if grep -qx "representation=2" "$SETTINGS" && grep -qx "palette=3" "$SETTINGS" && grep -qx "labels=0" "$SETTINGS" && grep -qx "appearance=1" "$SETTINGS" && grep -qx "side-panel=0" "$SETTINGS"; then
+    note "passed settings"
+else
+    fail "settings: $(tr '\n' ' ' < "$SETTINGS")"
+fi
+rm "$SETTINGS"
 WAIT=7 start 09-caffeine-potential-dark "$EXAMPLES/caffeine.out" --show potential --background dark
 look 09-caffeine-potential-dark
 stop

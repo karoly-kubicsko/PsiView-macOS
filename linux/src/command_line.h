@@ -1,6 +1,7 @@
 // What can be asked for on the command line: the files to open, how to show them, a picture without a window.
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,8 +24,8 @@ struct Options {
     double turn = 0, tilt = 0;         // degrees
     double zoom = 1;
     std::string appearance;            // "light", "dark"
-    psiview::Style style;
-    bool style_given = false;
+    psiview::Style style;              // the usual one with the options
+    std::vector<std::function<void(psiview::Style&)>> style_changes;   // the options alone, for the settings of the user
 
     bool help = false, version = false;
     std::string error;

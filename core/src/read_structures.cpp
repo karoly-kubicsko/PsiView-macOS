@@ -19,8 +19,9 @@ namespace {
 constexpr double kToBohr = 1.0 / kBohrInAngstrom;
 constexpr long kMaxAtoms = 2000000;
 
-// "C", "c", "C12", "CL", "Cl1", "C(Fragment=1)", "C-C_3", "6", "H1A" -> 6 ...; -1 if it is no element
-int element_of(std::string_view label) {
+// "C", "c", "C12", "CL", "Cl1", "C(Fragment=1)", "C-C_3", "6", "H1A" -> 6 ...; -1 if it is no element. `is_name`: the name of
+// an atom in a residue, where HG and CD are a hydrogen and a carbon atom, not mercury and cadmium
+int element_of(std::string_view label, bool is_name = false) {
     label = label.substr(0, label.find('('));
     const std::string low = lower(label);
     if (low == "bq" || low == "gh" || low == "x" || low == "xx" || low == "du" || low == "da" || starts_with(low, "bq") || ends_with(low, "-bq"))
@@ -32,11 +33,10 @@ int element_of(std::string_view label) {
     while (n < label.size() && std::isalpha(static_cast<unsigned char>(label[n]))) ++n;
     if (n == 0) return -1;
     if (n >= 2) {
-        // two letters as in the periodic table ("Cl", "CL" as well as "HO" for a labelled hydrogen are ambiguous:
-        // the second letter in lower case decides, else the pair if it is no usual label)
+        // two letters as in the periodic table: the second one in lower case decides, else the pair if nothing follows it
         const int two = atomic_number(label.substr(0, 2));
         if (two && std::islower(static_cast<unsigned char>(label[1]))) return two;
-        if (two && n == 2 && label.size() == 2 && !(two == 67 || two == 72 || two == 80 || two == 48 || two == 58)) return two;
+        if (two && label.size() == 2 && !(is_name && (two == 67 || two == 72 || two == 80 || two == 48 || two == 58))) return two;
     }
     const int one = atomic_number(label.substr(0, 1));
     if (one) return one;
@@ -289,7 +289,12 @@ Document read_gaussian_input(const std::string& text) {
     std::vector<ZLine> z;
     bool cartesian = true;
     std::map<std::string, int> names;
-    for (; i < kept.size() && !blank(line(i)); ++i) {
+    // the values of a Z-matrix may follow such a heading instead of a blank line
+    const auto heading = [&](std::size_t k) {
+        const std::string s = lower(trim(line(k)));
+        return starts_with(s, "variables") || starts_with(s, "constants");
+    };
+    for (; i < kept.size() && !blank(line(i)) && !heading(i); ++i) {
         const auto f = fields(line(i));
         const int Z = element_of(f[0]);
         if (Z < 0) throw ReadError("“" + std::string(f[0]) + "” is not an element.");
@@ -299,8 +304,7 @@ Document read_gaussian_input(const std::string& text) {
             if (!to_number(f[k], v)) break;
             x.push_back(v);
         }
-        const bool xyz = (x.size() >= 3 && f.size() >= 4 && contains(f[f.size() >= 5 && x.size() >= 4 && std::fabs(x[0]) <= 3 && !contains(f[1], ".") ? 2 : 1], "."));
-        if (z.empty() && d.atoms.empty()) cartesian = xyz;
+        if (z.empty() && d.atoms.empty()) cartesian = x.size() >= 3;   // a Z-matrix starts with the symbol alone
         if (cartesian) {
             // "symbol x y z" or "symbol freeze-code x y z"
             if (x.size() >= 4 && !contains(f[1], ".")) x.erase(x.begin());
@@ -329,6 +333,7 @@ Document read_gaussian_input(const std::string& text) {
         for (int section = 0; section < 2 && i < kept.size(); ++section) {   // variables, then constants
             while (i < kept.size() && blank(line(i))) ++i;
             for (; i < kept.size() && !blank(line(i)); ++i) {
+                if (heading(i)) continue;
                 const std::string s = replace_all(std::string(line(i)), "=", " ");
                 const auto f = fields(s);
                 double v;
@@ -366,6 +371,9 @@ Document read_orca_input(const std::string& text) {
     d.format = "ORCA input";
     Lines L(text);
     std::string method, basis;
+    bool in_bohr = false;   // the keyword "! Bohrs", on any of the keyword lines
+    for (std::size_t k = 0; k < L.count(); ++k)
+        if (const std::string s = lower(trim(L[k])); starts_with(s, "!")) in_bohr = in_bohr || contains_word(s.substr(0, s.find('#')), "bohrs");
     while (!L.end()) {
         const std::string_view s = trim(L.next());
         if (s.empty()) continue;
@@ -384,7 +392,7 @@ Document read_orca_input(const std::string& text) {
         }
         if (starts_with(lower(s), "%coords")) {
             // %coords ... Charge 0 ... Mult 1 ... coords ... end end
-            bool reading = false, bohr = false;
+            bool reading = false, bohr = in_bohr;
             while (!L.end()) {
                 const auto v = fields(L.next());
                 if (v.empty()) continue;
@@ -426,7 +434,7 @@ Document read_orca_input(const std::string& text) {
             double x, y, z;
             if (v.size() < 4 || !to_number(v[1], x) || !to_number(v[2], y) || !to_number(v[3], z) || element_of(v[0]) < 0)
                 throw ReadError("Expected “symbol x y z” in line " + std::to_string(L.at) + ".");
-            add_atom(d, element_of(v[0]), Vec3{x, y, z} * kToBohr);
+            add_atom(d, element_of(v[0]), Vec3{x, y, z} * (in_bohr ? 1.0 : kToBohr));
         }
         break;
     }
@@ -675,7 +683,7 @@ Document read_mol2(const std::string& text) {
                 index[id] = static_cast<int>(d.atoms.size());
                 const std::string_view type = v[5].substr(0, v[5].find('.'));
                 const int Z = atomic_number(type);
-                add_atom(d, Z ? Z : std::max(0, element_of(v[1])), Vec3{x, y, z} * kToBohr, std::string(v[1]), q);
+                add_atom(d, Z ? Z : std::max(0, element_of(v[1], true)), Vec3{x, y, z} * kToBohr, std::string(v[1]), q);
             }
         } else if (s == "@<TRIPOS>BOND") {
             while (!L.end() && !starts_with(trim(L.current()), "@")) {

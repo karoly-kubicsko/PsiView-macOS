@@ -229,9 +229,28 @@ TEST(a_surface_belongs_to_its_geometry) {
     v.set_style(s);
     v.update();
     CHECK(v.layers()[0].look.colour[2] < blue);
+    // a surface and a slice that are ready only while another geometry is shown wait for theirs
+    const auto surface = v.surface();
     v.set_surface(nullptr);
     v.update();
     CHECK(v.layers().empty());
+    v.show_frame(0, 0, false);
+    v.update();
+    v.set_surface(surface);
+    v.set_paint_range(0.1);
+    v.set_slice(std::make_shared<Slice>(compute_slice(*f.field, v.slice_plane(0, 0), 32)), {});
+    v.update();
+    CHECK(v.layers().empty());
+    CHECK(!v.slice_place());
+    const auto version = v.slice_version();
+    v.show_frame(0, 99, false);
+    v.update();
+    CHECK_EQ(v.layers().size(), 2u);
+    CHECK(v.slice_place().has_value());
+    CHECK(v.slice_version() > version);
+    v.show_mode(0);
+    v.update();
+    CHECK(!v.slice_place());
 }
 
 TEST(styles) {

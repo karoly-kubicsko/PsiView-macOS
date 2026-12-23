@@ -43,6 +43,12 @@ TEST(xyz_trajectory) {
     CHECK_EQ(cut.warnings.size(), 1u);
 }
 
+TEST(symbols_in_capitals) {
+    const Document d = read_text("7\nx\nHG 0 0 0\nCD 4 0 0\nHO 8 0 0\nHF 12 0 0\nCE 16 0 0\nCL 20 0 0\nH1A 24 0 0\n", "x.xyz");
+    const int Z[] = {80, 48, 67, 72, 58, 17, 1};
+    for (std::size_t i = 0; i < 7; ++i) CHECK_EQ(d.atoms[i].Z, Z[i]);
+}
+
 TEST(extended_xyz) {
     const Document d = read_text("2\nLattice=\"5 0 0 0 5 0 0 0 5\" Properties=id:I:1:species:S:1:pos:R:3:forces:R:3 energy=-3.5\n1 C 0 0 0 9 9 9\n2 O 0 0 1.128 9 9 9\n", "co.xyz");
     CHECK_EQ(d.atoms[0].Z, 6);
@@ -69,6 +75,13 @@ TEST(gaussian_input) {
     CHECK(d.bonds_in_file);
     CHECK_EQ(d.bonds.size(), 2u);
     CHECK_EQ(d.bonds[0].order, 2);
+    // whole numbers as coordinates; symbols in capitals
+    const Document w = read_text("# HF/3-21G\n\nt\n\n0 1\nO 0 0 0\nH 0.0 0.757 0.587\nH 0 1 0\n\n", "x.gjf");
+    CHECK_EQ(w.atoms.size(), 3u);
+    CHECK_NEAR(angstrom(w, 0, 2), 1, 1e-12);
+    const Document hg = read_text("# HF/LANL2DZ\n\nt\n\n0 1\nHG 0 0 0\nCL 0 0 2.3\nCL -1 0.0 0.0 -2.3\n\n", "x.gjf");
+    CHECK_EQ(hg.atoms[0].Z, 80);
+    CHECK_EQ(hg.atoms[2].Z, 17);
     CHECK_THROWS(read_text("# HF Geom=AllCheck\n\n", "x.com"), ReadError, "checkpoint");
     CHECK_THROWS(read_text("# HF/3-21G\n\nt\n\nH 0 0 0\n", "x.com"), ReadError, "charge");
 }
@@ -85,6 +98,12 @@ TEST(z_matrix) {
     const Document w = read_text("# HF/6-31G\n\nwater\n\n0 1\nX\nO1 X 1.0\nH2 O1 r X t\nH3 O1 r X t H2 -p\n\nr 0.96\nt 127.7\np 180.0\n\n", "w.gjf");
     CHECK_EQ(w.atoms[0].Z, 0);
     CHECK_NEAR(measure_angle(w.positions[2], w.positions[1], w.positions[3]), 104.6, 1e-6);
+    // the values under headings, with and without a blank line before
+    for (const char* gap : {"", "\n"}) {
+        const Document v = read_text(std::string("# HF/6-31G\n\nt\n\n0 1\nO\nH 1 r\nH 1 r 2 a\n") + gap + "Variables:\nr 0.96\n" + gap + "Constants:\na 104.5\n\n", "v.gjf");
+        CHECK_EQ(v.atoms.size(), 3u);
+        CHECK_NEAR(measure_angle(v.positions[1], v.positions[0], v.positions[2]), 104.5, 1e-9);
+    }
     CHECK_THROWS(read_text("# HF/6-31G\n\nt\n\n0 1\nO\nH 1 r\n\n", "x.gjf"), ReadError, "no value for the distance “r”");
     CHECK_THROWS(read_text("# HF/6-31G\n\nt\n\n0 1\nO\nH 5 1.0\n\n", "x.gjf"), ReadError, "not placed yet");
 }
@@ -94,6 +113,9 @@ TEST(orca_input) {
     CHECK_EQ(d.charge, -1);
     CHECK_EQ(d.multiplicity, 2);
     CHECK_EQ(d.atoms.size(), 2u);
+    const Document b = read_text("! HF def2-SVP\n! Bohrs TightSCF\n* xyz 0 1\nH 0 0 0\nH 0 0 1.4\n*\n", "h2.inp");
+    CHECK_NEAR(b.positions[1].z, 1.4, 1e-12);
+    CHECK_NEAR(read_text("! HF # not in Bohrs\n* xyz 0 1\nCD 0 0 0\nH 0 0 1\n*\n", "h.inp").positions[1].z, 1 / kBohrInAngstrom, 1e-12);
     CHECK_THROWS(read_text("molecule = H2O\nmethod = HF\n", "h2o.inp"), ReadError, "no coordinates");
 }
 

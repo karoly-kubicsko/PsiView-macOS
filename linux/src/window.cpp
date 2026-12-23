@@ -24,9 +24,12 @@ Window::Window(Application& app) : app_(app) {
 }
 
 Window::~Window() {
+    g_object_set_data(G_OBJECT(window_), "psiview-window", nullptr);   // a dialog may keep the GtkWindow longer
     if (tick_) gtk_widget_remove_tick_callback(view_, tick_);
     if (finer_) g_source_remove(finer_);
 }
+
+Window* Window::of(gpointer window) { return static_cast<Window*>(g_object_get_data(G_OBJECT(window), "psiview-window")); }
 
 // ------------------------------------------------------------------------------------- the frame
 
@@ -67,7 +70,7 @@ void Window::build() {
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(window_), toasts_);
     add_actions();
     g_signal_connect_object(adw_style_manager_get_default(), "notify::dark", G_CALLBACK(+[](AdwStyleManager*, GParamSpec*, GtkWidget* w) {
-                                static_cast<Window*>(g_object_get_data(G_OBJECT(w), "psiview-window"))->appearance_changed();
+                                if (Window* self = Window::of(w)) self->appearance_changed();
                             }),
                             window_, G_CONNECT_DEFAULT);
 }
@@ -99,9 +102,12 @@ void Window::build_header() {
 
     GMenu* view = g_menu_new();
     GMenu* along = g_menu_new();
-    g_menu_append(along, "Along x", "win.look::x");
-    g_menu_append(along, "Along y", "win.look::y");
-    g_menu_append(along, "Along z", "win.look::z");
+    for (const char* axis : {"x", "y", "z"}) {
+        GMenuItem* item = g_menu_item_new((std::string("Along ") + axis).c_str(), (std::string("win.look::") + axis).c_str());
+        g_menu_item_set_attribute(item, "accel", "s", axis);   // shown only: see connect_view
+        g_menu_append_item(along, item);
+        g_object_unref(item);
+    }
     g_menu_append(view, "Reset View", "win.reset-view");
     g_menu_append_section(view, nullptr, G_MENU_MODEL(along));
     g_menu_append(view, "Turn Slowly", "win.turning");
@@ -441,6 +447,40 @@ void Window::connect_view() {
                      this);
     gtk_widget_add_controller(view_, keys);
 
+    // Keys without Ctrl for the whole window. They are no accelerators of the application: those would come before text fields,
+    // dialogs and menus: a point typed into the isovalue would be the next orbital, and Escape would not close a dialog.
+    GtkEventController* letters = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(letters, GTK_PHASE_CAPTURE);
+    g_signal_connect(letters, "key-pressed", G_CALLBACK(+[](GtkEventControllerKey*, guint key, guint, GdkModifierType m, Window* self) -> gboolean {
+                         if (m & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK | GDK_META_MASK)) return FALSE;
+                         GtkWidget* focus = gtk_window_get_focus(GTK_WINDOW(self->window_));
+                         if (focus && (GTK_IS_EDITABLE(focus) || gtk_widget_get_ancestor(focus, GTK_TYPE_POPOVER))) return FALSE;
+                         if (adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window_))) return FALSE;
+                         const char* action = nullptr;
+                         switch (gdk_keyval_to_lower(key)) {
+                             case GDK_KEY_x: action = "look::x"; break;
+                             case GDK_KEY_y: action = "look::y"; break;
+                             case GDK_KEY_z: action = "look::z"; break;
+                             case GDK_KEY_k: action = "keep-measurement"; break;
+                             case GDK_KEY_Escape: action = "clear-measurements"; break;
+                             case GDK_KEY_period: action = "next"; break;
+                             case GDK_KEY_comma: action = "previous"; break;
+                             case GDK_KEY_space:
+                                 if (!gtk_widget_get_visible(self->playback_)) return FALSE;
+                                 action = "play";
+                                 break;
+                             default: return FALSE;
+                         }
+                         char* name = nullptr;
+                         GVariant* target = nullptr;
+                         if (g_action_parse_detailed_name(action, &name, &target, nullptr)) g_action_group_activate_action(G_ACTION_GROUP(self->window_), name, target);
+                         g_free(name);
+                         if (target) g_variant_unref(target);
+                         return TRUE;
+                     }),
+                     this);
+    gtk_widget_add_controller(window_, letters);
+
     GtkDropTarget* drop = gtk_drop_target_new(GDK_TYPE_FILE_LIST, GDK_ACTION_COPY);
     g_signal_connect(drop, "drop", G_CALLBACK(+[](GtkDropTarget*, const GValue* value, double, double, Window* self) -> gboolean {
                          GSList* files = gdk_file_list_get_files(static_cast<GdkFileList*>(g_value_get_boxed(value)));
@@ -588,7 +628,7 @@ void Window::step(int by) {
 
 void Window::style_changed() {
     viewer_.set_style(app_.style);
-    if (viewer_.slice_place()) compute_slice();
+    compute_slice();
     app_.save();
     request();
 }
@@ -596,7 +636,7 @@ void Window::style_changed() {
 void Window::appearance_changed() {
     app_.style.dark = adw_style_manager_get_dark(adw_style_manager_get_default());
     viewer_.set_style(app_.style);
-    if (viewer_.slice_place()) compute_slice();
+    compute_slice();
     if (levels_) levels_->redraw();
     if (energies_) energies_->redraw();
     if (spectrum_) spectrum_->redraw();

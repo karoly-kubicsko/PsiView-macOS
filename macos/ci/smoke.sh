@@ -63,6 +63,7 @@ inside() {   # the controls that must be in view
 press() { "$UI" press "$1" || fail "«${1}» cannot be pressed"; }
 
 show 01-welcome "" "Molecules and orbitals in 3D" "Open a File…" "Benzene" "Hydrogen atom"
+for key in O S W; do "$UI" shortcut "$key" > /dev/null || fail "01-welcome: no menu item has the shortcut ⌘$key"; done
 press "Benzene"
 check 02-benzene "benzene" "Orbital 21 (HOMO)" "Electron density" "LUMO+3" "Isovalue"
 inside "Molecule" "Orbital energy levels" "Isovalue"

@@ -157,6 +157,7 @@ private:
     void changed() { ++picture_version_; }
     void rebuild() { stale_ = true; changed(); }
     void base_changed();
+    bool at_calculation() const;
     void set_layers();
     std::vector<int> visible_atoms() const;
     double radius_of(int Z) const;

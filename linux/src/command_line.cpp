@@ -77,7 +77,10 @@ Options read_command_line(int argc, char** argv) {
                 if (!to_number(v, x) || x < lo || x > hi) throw std::invalid_argument(a + ": “" + v + "” is not a number from " + format("%g", lo) + " to " + format("%g", hi));
                 return x;
             };
-            Style& s = o.style;
+            const auto set = [&](auto member, auto x) {
+                o.style.*member = x;
+                o.style_changes.push_back([=](Style& s) { s.*member = x; });
+            };
             if (a == "--help" || a == "-h") o.help = true;
             else if (a == "--version") o.version = true;
             else if (a == "--picture") o.picture = value();
@@ -97,23 +100,22 @@ Options read_command_line(int argc, char** argv) {
             else if (a == "--tilt") o.tilt = number(-3600, 3600);
             else if (a == "--zoom") o.zoom = number(0.01, 100);
             else if (a.rfind("--", 0) == 0) {
-                o.style_given = true;
-                if (a == "--atoms") s.representation = static_cast<Representation>(choose(a, value(), {"balls", "sticks", "spheres", "lines", "none"}));
-                else if (a == "--surface") s.surface = static_cast<SurfaceLook>(choose(a, value(), {"glass", "solid", "mesh"}));
-                else if (a == "--opacity") s.opacity = number(0.05, 1);
-                else if (a == "--colours" || a == "--colors") s.palette = static_cast<int>(number(1, static_cast<double>(palettes().size()))) - 1;
-                else if (a == "--labels") s.labels = static_cast<LabelKind>(choose(a, value(), {"none", "elements", "numbers", "charges"}));
+                if (a == "--atoms") set(&Style::representation, static_cast<Representation>(choose(a, value(), {"balls", "sticks", "spheres", "lines", "none"})));
+                else if (a == "--surface") set(&Style::surface, static_cast<SurfaceLook>(choose(a, value(), {"glass", "solid", "mesh"})));
+                else if (a == "--opacity") set(&Style::opacity, number(0.05, 1));
+                else if (a == "--colours" || a == "--colors") set(&Style::palette, static_cast<int>(number(1, static_cast<double>(palettes().size()))) - 1);
+                else if (a == "--labels") set(&Style::labels, static_cast<LabelKind>(choose(a, value(), {"none", "elements", "numbers", "charges"})));
                 else if (a == "--background") {
                     const int k = choose(a, value(), {"light", "dark", "white", "black", "studio"});
-                    s.background = k < 2 ? Background::automatic : static_cast<Background>(k - 1);
+                    set(&Style::background, k < 2 ? Background::automatic : static_cast<Background>(k - 1));
                     if (k < 2) o.appearance = k ? "dark" : "light";
-                } else if (a == "--bond-lengths") s.bond_lengths = true;
-                else if (a == "--outlines") s.outlines = true;
-                else if (a == "--axes") s.axes = true;
-                else if (a == "--parallel") s.perspective = false;
-                else if (a == "--no-shadows") s.occlusion = false;
-                else if (a == "--no-depth-cue") s.depth_cue = false;
-                else if (a == "--no-hydrogens") s.hydrogens = false;
+                } else if (a == "--bond-lengths") set(&Style::bond_lengths, true);
+                else if (a == "--outlines") set(&Style::outlines, true);
+                else if (a == "--axes") set(&Style::axes, true);
+                else if (a == "--parallel") set(&Style::perspective, false);
+                else if (a == "--no-shadows") set(&Style::occlusion, false);
+                else if (a == "--no-depth-cue") set(&Style::depth_cue, false);
+                else if (a == "--no-hydrogens") set(&Style::hydrogens, false);
                 else throw std::invalid_argument("unknown option " + a);
             } else {
                 o.files.push_back(a);

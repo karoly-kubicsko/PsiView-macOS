@@ -215,9 +215,17 @@ void Viewer::set_paint_range(double r) {
     changed();
 }
 
+// Surfaces and slices belong to the geometry of their calculation: are the atoms there?
+bool Viewer::at_calculation() const {
+    if (!doc_ || mode_ >= 0 || shown_.size() != doc_->positions.size()) return false;
+    for (std::size_t i = 0; i < shown_.size(); ++i)
+        if (!(distance(shown_[i], doc_->positions[i]) < 0.02)) return false;
+    return true;
+}
+
 void Viewer::set_layers() {
     layers_.clear();
-    if (!surface_) return;
+    if (!surface_ || !at_calculation()) return;   // update() brings them back
     const Palette& p = palettes()[idx(std::max(0, std::min(style_.palette, static_cast<int>(palettes().size()) - 1)))];
     for (const bool negative : {false, true}) {
         const Mesh& m = negative ? surface_->negative : surface_->positive;
@@ -253,9 +261,10 @@ void Viewer::set_layers() {
 void Viewer::set_slice(std::shared_ptr<const Slice> s, const SliceStyle& style) {
     slice_ = std::move(s);
     slice_style_ = style;
+    slice_place_.reset();
     if (slice_) {
-        slice_place_ = slice_->plane;
         slice_image_ = draw_slice(*slice_, slice_style_);
+        if (at_calculation()) slice_place_ = slice_->plane;
     }
     ++slice_version_;
     changed();
@@ -812,11 +821,15 @@ void Viewer::update() {
     };
     dashes(selection_);
     for (const auto& m : kept_) dashes(m);
-    // ---- the surface belongs to the geometry of its calculation
-    bool same = mode_ < 0 && shown_.size() == doc_->positions.size();
-    for (std::size_t i = 0; same && i < shown_.size(); ++i) same = distance(shown_[i], doc_->positions[i]) < 0.02;
-    if (same && layers_.empty() && surface_) set_layers();
-    if (!same && !layers_.empty()) layers_.clear();
+    // ---- surface and slice only where they were calculated
+    const bool there = at_calculation();
+    if (there && layers_.empty() && surface_) set_layers();
+    if (!there) layers_.clear();
+    if (slice_ && there != slice_place_.has_value()) {
+        if (there) slice_place_ = slice_->plane;
+        else slice_place_.reset();
+        ++slice_version_;
+    }
 }
 
 void Viewer::bounds(Vec3& centre, double& radius) const {

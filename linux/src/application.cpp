@@ -111,24 +111,27 @@ void Application::load() {
 
 void Application::save() {
     GKeyFile* k = g_key_file_new();
-    const auto integer = [&](const char* name, int v) { g_key_file_set_integer(k, "style", name, v); };
-    integer("representation", static_cast<int>(style.representation));
-    integer("labels", static_cast<int>(style.labels));
-    integer("background", static_cast<int>(style.background));
-    integer("surface", static_cast<int>(style.surface));
-    integer("palette", style.palette);
-    integer("bond-lengths", style.bond_lengths);
-    integer("hydrogens", style.hydrogens);
-    integer("multiple-bonds", style.multiple_bonds);
-    integer("perspective", style.perspective);
-    integer("depth-cue", style.depth_cue);
-    integer("shadows", style.occlusion);
-    integer("outlines", style.outlines);
-    integer("axes", style.axes);
-    g_key_file_set_double(k, "style", "atom-scale", style.atom_scale);
-    g_key_file_set_double(k, "style", "bond-scale", style.bond_scale);
-    g_key_file_set_double(k, "style", "opacity", style.opacity);
-    g_key_file_set_integer(k, "window", "appearance", appearance);
+    // what is still as the command line set it is written as it was before
+    const auto kept = [](auto now, auto started, auto stored) { return now == started ? stored : now; };
+    const auto integer = [&](const char* name, auto Style::*member) { g_key_file_set_integer(k, "style", name, static_cast<int>(kept(style.*member, started_.*member, stored_.*member))); };
+    const auto number = [&](const char* name, double Style::*member) { g_key_file_set_double(k, "style", name, kept(style.*member, started_.*member, stored_.*member)); };
+    integer("representation", &Style::representation);
+    integer("labels", &Style::labels);
+    integer("background", &Style::background);
+    integer("surface", &Style::surface);
+    integer("palette", &Style::palette);
+    integer("bond-lengths", &Style::bond_lengths);
+    integer("hydrogens", &Style::hydrogens);
+    integer("multiple-bonds", &Style::multiple_bonds);
+    integer("perspective", &Style::perspective);
+    integer("depth-cue", &Style::depth_cue);
+    integer("shadows", &Style::occlusion);
+    integer("outlines", &Style::outlines);
+    integer("axes", &Style::axes);
+    number("atom-scale", &Style::atom_scale);
+    number("bond-scale", &Style::bond_scale);
+    number("opacity", &Style::opacity);
+    g_key_file_set_integer(k, "window", "appearance", kept(appearance, started_appearance_, stored_appearance_));
     g_key_file_set_integer(k, "window", "side-panel", side_panel);
     g_key_file_set_integer(k, "window", "inspector", inspector);
     const std::string path = settings_path();
@@ -147,8 +150,14 @@ void Application::set_appearance(int a) {
 
 void Application::startup() {
     load();
+    // the options of the command line are for this run only
+    stored_ = style;
+    stored_appearance_ = appearance;
+    for (const auto& change : options_.style_changes) change(style);
     if (options_.appearance == "light") appearance = 1;
     if (options_.appearance == "dark") appearance = 2;
+    started_ = style;
+    started_appearance_ = appearance;
     adw_style_manager_set_color_scheme(adw_style_manager_get_default(), appearance == 1 ? ADW_COLOR_SCHEME_FORCE_LIGHT : (appearance == 2 ? ADW_COLOR_SCHEME_FORCE_DARK : ADW_COLOR_SCHEME_DEFAULT));
     GtkCssProvider* css = gtk_css_provider_new();
     gtk_css_provider_load_from_string(css, kStyle);
@@ -171,16 +180,8 @@ void Application::startup() {
     keys("win.save-picture", {"<Control>s"});
     keys("win.copy-picture", {"<Control><Shift>c"});
     keys("win.reset-view", {"<Control>0"});
-    keys("win.look::x", {"x"});
-    keys("win.look::y", {"y"});
-    keys("win.look::z", {"z"});
     keys("win.side-panel", {"F9"});
     keys("win.inspector", {"<Shift>F9"});   // F10 is the main menu
-    keys("win.next", {"period"});
-    keys("win.previous", {"comma"});
-    keys("win.play", {"space"});
-    keys("win.keep-measurement", {"k"});
-    keys("win.clear-measurements", {"Escape"});
     keys("win.page(0)", {"<Control>1"});
     keys("win.page(1)", {"<Control>2"});
     keys("win.page(2)", {"<Control>3"});

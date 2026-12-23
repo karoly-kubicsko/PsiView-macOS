@@ -22,6 +22,7 @@ public:
     void present() { gtk_window_present(GTK_WINDOW(window_)); }
     void open(const std::string& path, const std::string& show = "");
     void show_document(std::shared_ptr<const psiview::Document> d, const std::string& show = "");
+    static Window* of(gpointer window);   // of a GtkWindow; null once it is closed
     void when_opened(const Options& o) { pending_ = o; }   // the options of the command line, for the first file
     void welcome();
 

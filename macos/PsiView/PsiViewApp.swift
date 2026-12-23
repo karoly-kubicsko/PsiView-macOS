@@ -170,7 +170,7 @@ struct ViewerCommands: Commands {
             }
             .disabled(focused == nil)
         }
-        CommandGroup(replacing: .saveItem) {
+        CommandGroup(before: .saveItem) {   // Close stays
             Button("Save Picture…") { model?.showsPictureSheet = true }.keyboardShortcut("s").disabled(model == nil)
             Menu("Export") {
                 Button("Geometry as XYZ…") { if let model { FilePanels.exportXYZ(of: model) } }

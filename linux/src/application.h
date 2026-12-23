@@ -37,6 +37,8 @@ private:
 
     AdwApplication* app_ = nullptr;
     Options options_;
+    psiview::Style stored_, started_;   // the settings in the file, and with the options of the command line
+    int stored_appearance_ = 0, started_appearance_ = 0;
     bool options_used_ = false;
     std::string examples_folder_;
     std::vector<Example> examples_;

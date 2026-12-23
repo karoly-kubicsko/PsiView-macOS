@@ -5,6 +5,7 @@
 //   uitool press NAME            presses the first control with this title or description
 //   uitool inside NAME           whether that control lies inside its window
 //   uitool windows               the number of windows
+//   uitool shortcut KEY          the menu item with ⌘KEY
 //
 // Exit status: 0 done, 1 not found, 2 usage, 3 ΨView does not run, 4 not allowed to use the accessibility interface.
 
@@ -17,7 +18,7 @@ func die(_ message: String, _ status: Int32) -> Never {
 }
 
 let arguments = CommandLine.arguments
-guard arguments.count > 1 else { die("mode, text, press, inside or windows", 2) }
+guard arguments.count > 1 else { die("mode, text, press, inside, shortcut or windows", 2) }
 
 if arguments[1] == "mode", arguments.count == 4, let width = Int(arguments[2]), let height = Int(arguments[3]) {
     let display = CGMainDisplayID()
@@ -66,6 +67,17 @@ let windows = (attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []
 switch arguments[1] {
 case "windows":
     print(windows.count)
+case "shortcut" where arguments.count == 3:
+    var item: String?
+    if let bar = attribute(root, kAXMenuBarAttribute) {
+        walk(bar as! AXUIElement) { e in
+            // modifiers 0: ⌘ alone
+            if string(e, kAXMenuItemCmdCharAttribute) == arguments[2], (attribute(e, kAXMenuItemCmdModifiersAttribute) as? Int) == 0 { item = string(e, kAXTitleAttribute) }
+            return item == nil
+        }
+    }
+    guard let item else { die("no menu item has the shortcut ⌘\(arguments[2])", 1) }
+    print(item)
 case "text":
     var seen = Set<String>()
     for window in windows {
@@ -83,7 +95,8 @@ case "press" where arguments.count == 3:
     for window in windows where !found {
         walk(window) { e in
             guard isNamed(e, arguments[2]) else { return true }
-            guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else { return true }
+            // "cannot complete": the control was pressed and does not return, because it runs a panel of the system
+            guard [.success, .cannotComplete].contains(AXUIElementPerformAction(e, kAXPressAction as CFString)) else { return true }
             found = true
             return false
         }
@@ -102,5 +115,5 @@ case "inside" where arguments.count == 3:
     }
     die("no control named \(arguments[2])", 1)
 default:
-    die("mode, text, press, inside or windows", 2)
+    die("mode, text, press, inside, shortcut or windows", 2)
 }

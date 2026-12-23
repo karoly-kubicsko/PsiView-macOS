@@ -138,13 +138,6 @@ void Window::welcome() {
 // The options of the command line, for the first file
 void Window::apply(const Options& o) {
     if (!doc_) return;
-    if (o.style_given) {
-        const bool dark = app_.style.dark;
-        app_.style = o.style;
-        app_.style.dark = dark;
-        viewer_.set_style(app_.style);
-        sync_inspector();
-    }
     if (!o.set.empty() || o.isovalue > 0 || o.slice > 0) {
         const std::optional<FieldChoice> c = o.set.empty() ? choice_ : find_field(*doc_, o.show, o.set);
         if (!c && lower(o.show) != "none") toast("The file has no “" + o.show + "” in the set “" + o.set + "”.");
@@ -199,7 +192,8 @@ void Window::choose_file() {
             GError* error = nullptr;
             GFile* f = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, &error);
             const std::string path = chosen(f, error);
-            if (!path.empty() && !gtk_widget_in_destruction(GTK_WIDGET(window))) static_cast<Window*>(g_object_get_data(G_OBJECT(window), "psiview-window"))->open(path);
+            Window* self = Window::of(window);   // the window may have been closed under the dialog
+            if (self && !path.empty()) self->open(path);
             g_object_unref(window);
         },
         window_);
@@ -221,8 +215,8 @@ void Window::save_text(const std::string& title, const std::string& name, std::f
             GError* error = nullptr;
             GFile* f = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
             const std::string path = chosen(f, error);
-            if (!path.empty() && !gtk_widget_in_destruction(r->window)) {
-                auto* self = static_cast<Window*>(g_object_get_data(G_OBJECT(r->window), "psiview-window"));
+            Window* self = Window::of(r->window);
+            if (self && !path.empty()) {
                 const std::string content = r->text();
                 GError* failed = nullptr;
                 if (g_file_set_contents(path.c_str(), content.data(), static_cast<gssize>(content.size()), &failed)) {
