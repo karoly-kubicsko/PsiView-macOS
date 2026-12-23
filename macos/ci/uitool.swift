@@ -21,14 +21,16 @@ guard arguments.count > 1 else { die("mode, text, press, inside or windows", 2) 
 
 if arguments[1] == "mode", arguments.count == 4, let width = Int(arguments[2]), let height = Int(arguments[3]) {
     let display = CGMainDisplayID()
-    let modes = (CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode]) ?? []
-    print("modes:", Set(modes.map { "\($0.width)x\($0.height)" }).sorted().joined(separator: " "))
-    guard let best = modes.min(by: { abs($0.width - width) + abs($0.height - height) < abs($1.width - width) + abs($1.height - height) }) else { die("no modes", 1) }
+    // with two pixels per point where the screen can do that
+    let modes = (CGDisplayCopyAllDisplayModes(display, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode]) ?? []
+    print("modes:", Set(modes.map { "\($0.width)x\($0.height)" + ($0.pixelWidth > $0.width ? "@2x" : "") }).sorted().joined(separator: " "))
+    func distance(_ m: CGDisplayMode) -> Int { abs(m.width - width) + abs(m.height - height) + (m.pixelWidth > m.width ? 0 : 100) }
+    guard let best = modes.min(by: { distance($0) < distance($1) }) else { die("no modes", 1) }
     var configuration: CGDisplayConfigRef?
     CGBeginDisplayConfiguration(&configuration)
     CGConfigureDisplayWithDisplayMode(configuration, display, best, nil)
     let result = CGCompleteDisplayConfiguration(configuration, .permanently)
-    print("chosen: \(best.width)x\(best.height), \(result == .success ? "set" : "refused")")
+    print("chosen: \(best.width)x\(best.height) points, \(best.pixelWidth)x\(best.pixelHeight) pixels, \(result == .success ? "set" : "refused")")
     exit(0)
 }
 

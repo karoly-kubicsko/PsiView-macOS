@@ -73,6 +73,23 @@ check 04-benzene-molecule "Coordinates (Å)" "Basis functions" "C₆H₆"
 show 05-water-lumo-slice "-example water -show LUMO -slice YES" "Orbital 6 (LUMO)" "Molecular plane" "Offset"
 press "Save Picture"
 check 06-picture-sheet "Shape" "Size" "Transparent background" "Save…" "4K – "
+# through the save panel of the system, which gives the sandboxed application the right to write
+press "Save…"
+sleep 4
+screencapture -x "$OUT/06b-save-panel.png"
+"$UI" press "Save" 2> /dev/null || osascript -e 'tell application "System Events" to keystroke return'
+saved=""
+for _ in $(seq 40); do
+    saved="$(find ~ -maxdepth 3 -name "water*.png" -newer "$UI" -size +20k 2> /dev/null | head -n 1)"
+    [ -n "$saved" ] && break
+    sleep 0.5
+done
+if [ -n "$saved" ] && [ "$(sips -g pixelHeight "$saved" | tail -n 1 | tr -dc 0-9)" = 2160 ]; then
+    cp "$saved" "$OUT/saved-picture.png"
+    note "passed 06b-save-panel"
+else
+    fail "06b-save-panel: no picture of 2160 lines was saved ($saved)"
+fi
 show 07-caffeine-potential-dark "-example caffeine -appearanceChoice dark" "Electrostatic potential. The surface encloses 99" "Potential on the surface"
 show 08-formaldehyde-nodal-plane "-example formaldehyde -show LUMO -slice YES" "This is a nodal plane"
 show 09-allyl-spin "-example allyl-radical" "Spin density. The surface encloses" "UHF canonical alpha orbitals"

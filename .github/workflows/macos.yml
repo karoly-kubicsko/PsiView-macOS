@@ -85,3 +85,30 @@ jobs:
           path: |
             tests.log
             ${{ runner.temp }}/tests.xcresult
+
+  # The same application on the oldest systems there are runners for, Apple silicon and Intel: materials instead of glass.
+  older-systems:
+    needs: application
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ΨView-app
+      - name: Smoke test
+        run: |
+          sw_vers
+          uname -m
+          ditto -x -k "ΨView.app.zip" app
+          bash macos/ci/smoke.sh "$PWD/app/ΨView.app" "$PWD/smoke"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: smoke-${{ matrix.runner }}
+          path: smoke
+          if-no-files-found: warn
