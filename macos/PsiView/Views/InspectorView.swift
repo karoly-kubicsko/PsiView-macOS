@@ -43,12 +43,10 @@ struct InspectorView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Note(model.surfaceNote)
+                Note("Choose what it encloses")
                 HStack(spacing: 6) {
-                    Text("Enclose").font(.system(size: 11)).foregroundStyle(.secondary)
-                    ForEach([0.5, 0.8, 0.9, 0.95], id: \.self) { share in
-                        Button("\(Int(share * 100)) %") { model.enclose(share) }
-                            .font(.system(size: 11))
-                            .frame(maxWidth: .infinity)
+                    ForEach([50, 80, 90, 95], id: \.self) { percent in
+                        Button { model.enclose(Double(percent) / 100) } label: { Text("\(percent) %").font(.system(size: 11)).fixedSize().frame(maxWidth: .infinity) }
                             .help("The surface that encloses this share of the density")
                     }
                 }

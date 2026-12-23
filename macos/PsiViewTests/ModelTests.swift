@@ -5,6 +5,7 @@
 //  The examples in the application, and the model of a window with the real core behind it.
 //
 
+import SwiftUI
 import XCTest
 @testable import PsiView
 
@@ -145,6 +146,30 @@ final class ModelTests: XCTestCase {
         await wait { model.alert != nil }
         XCTAssertTrue(model.alert?.contains("An XYZ file starts with the number of atoms") == true, model.alert ?? "")
         XCTAssertEqual(model.info?.title, "H₂O", "the file before stays")
+    }
+
+    func testCharts() throws {
+        let info = try CoreDocument(contentsOf: XCTUnwrap(Example.named("benzene")).url).info
+        let charts: [(name: String, view: AnyView, height: CGFloat)] = [
+            ("levels", AnyView(LevelDiagram(set: info.orbitalSets[0], selected: 20) { _ in }), 214),
+            ("energies", AnyView(EnergyChart(sequence: info.sequences[0], position: 1) { _ in }), 132),
+            ("spectrum", AnyView(SpectrumChart(modes: info.modes, selected: 4) { _ in }), 132)
+        ]
+        for chart in charts {
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 286, height: chart.height), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: chart.view)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            let picture = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: picture)
+            var drawn = 0
+            for y in 0..<picture.pixelsHigh {
+                for x in 0..<picture.pixelsWide where (picture.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 { drawn += 1 }
+            }
+            XCTAssertGreaterThan(drawn, 300, chart.name)
+            window.close()
+        }
     }
 
     func testNumbers() {

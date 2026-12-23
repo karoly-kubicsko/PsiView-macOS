@@ -61,14 +61,22 @@ inside() {   # the controls that must be in view
     done
 }
 press() { "$UI" press "$1" || fail "«${1}» cannot be pressed"; }
+point() { "$UI" click "$@" || fail "«${1}» cannot be clicked"; sleep 0.5; }   # with the pointer; where: see uitool
 
 show 01-welcome "" "Molecules and orbitals in 3D" "Open a File…" "Benzene" "Hydrogen atom"
 for key in O S W; do "$UI" shortcut "$key" > /dev/null || fail "01-welcome: no menu item has the shortcut ⌘$key"; done
 press "Benzene"
 check 02-benzene "benzene" "Orbital 21 (HOMO)" "Electron density" "LUMO+3" "Isovalue"
 inside "Molecule" "Orbital energy levels" "Isovalue"
+point "Orbital energy levels" 0.28 0.24
+press "90 %"
+check 02b-level-clicked "Orbital 22 (LUMO)" "encloses 90 %"
 press "Motion"
 check 03-benzene-motion "Geometry optimisation (3)" "Step 3 of 3" "Normal modes" "cm⁻¹" "Playback"
+point "Energy along the sequence" 0.05 0.5
+check 03b-energy-clicked "Step 1 of 3"
+point "Infrared spectrum" 0.22 0.5
+check 03c-spectrum-clicked "Amplitude" "Arrows"
 press "Molecule"
 check 04-benzene-molecule "Coordinates (Å)" "Basis functions" "C₆H₆"
 show 05-water-lumo-slice "-example water -show LUMO -slice YES" "Orbital 6 (LUMO)" "Molecular plane" "Offset"
@@ -99,6 +107,10 @@ show 11-peroxide-scan "-example hydrogen-peroxide-torsion" "Relaxed scan" "Playb
 show 12-hydrogen "-example hydrogen" "Hydrogen atom" "3d z², ε = −0.05556" "Orbital energy levels"
 inside "Molecule" "Orbital energy levels" "Isovalue"
 show 13-measurement "-example water -show none -page molecule -atoms 1,0,2" "Angle H2–O1–H3" "104.17°"
+press "Clear measurements"
+point window 0.514 0.575   # the oxygen atom, then a hydrogen atom
+point window 0.399 0.484
+check 13b-atoms-clicked "Distance O1–H"
 
 # files from the Finder: the first into the welcome page, the second into a window of its own
 quit

@@ -104,6 +104,7 @@ jobs:
         run: |
           sw_vers
           uname -m
+          system_profiler SPDisplaysDataType | grep -v '^ *$' | head -n 12
           ditto -x -k "ΨView.app.zip" app
           bash macos/ci/smoke.sh "$PWD/app/ΨView.app" "$PWD/smoke"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

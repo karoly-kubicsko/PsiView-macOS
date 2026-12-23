@@ -3,6 +3,7 @@
 //   uitool mode WIDTH HEIGHT     the screen mode nearest to this size
 //   uitool text                  every text in ΨView's windows: values, titles, descriptions; one per line
 //   uitool press NAME            presses the first control with this title or description
+//   uitool click NAME X Y        a click into the control with this name, or into the "window": 0 0 is its upper left corner, 1 1 the lower right one
 //   uitool inside NAME           whether that control lies inside its window
 //   uitool windows               the number of windows
 //   uitool shortcut KEY          the menu item with ⌘KEY
@@ -18,7 +19,7 @@ func die(_ message: String, _ status: Int32) -> Never {
 }
 
 let arguments = CommandLine.arguments
-guard arguments.count > 1 else { die("mode, text, press, inside, shortcut or windows", 2) }
+guard arguments.count > 1 else { die("mode, text, press, click, inside, shortcut or windows", 2) }
 
 if arguments[1] == "mode", arguments.count == 4, let width = Int(arguments[2]), let height = Int(arguments[3]) {
     let display = CGMainDisplayID()
@@ -102,6 +103,23 @@ case "press" where arguments.count == 3:
         }
     }
     if !found { die("no control named \(arguments[2]) can be pressed", 1) }
+case "click" where arguments.count == 5:
+    guard let x = Double(arguments[3]), let y = Double(arguments[4]) else { die("click NAME X Y", 2) }
+    for window in windows {
+        var place: CGRect?
+        walk(window) { e in
+            if arguments[2] == "window" || isNamed(e, arguments[2]) { place = frame(e) }
+            return place == nil
+        }
+        guard let place, !place.isEmpty else { continue }
+        let p = CGPoint(x: place.minX + x * place.width, y: place.minY + y * place.height)
+        for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+            usleep(100_000)
+        }
+        exit(0)
+    }
+    die("no control named \(arguments[2])", 1)
 case "inside" where arguments.count == 3:
     for window in windows {
         var place: CGRect?
@@ -115,5 +133,5 @@ case "inside" where arguments.count == 3:
     }
     die("no control named \(arguments[2])", 1)
 default:
-    die("mode, text, press, inside, shortcut or windows", 2)
+    die("mode, text, press, click, inside, shortcut or windows", 2)
 }
