@@ -19,6 +19,8 @@ public:
     // The value, and the value with its gradient. Safe to call from several threads.
     virtual double value(const Vec3& p) const = 0;
     virtual double value(const Vec3& p, Vec3& gradient) const = 0;
+    // The same for drawing: of a slow field with an error below about 1e-6, but faster.
+    virtual double quick(const Vec3& p) const { return value(p); }
 
     // A box outside which the absolute value stays below `level` (generous).
     virtual Box extent(double level) const = 0;

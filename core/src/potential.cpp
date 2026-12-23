@@ -149,45 +149,204 @@ PotentialField::PotentialField(const BasisSet& basis, const std::vector<double>&
                     pairs_.push_back(pair);
                 }
         }
+    gather();
+}
+
+// The potential of the electrons of one pair
+double PotentialField::pair_value(const Pair& q, const Vec3& r) const {
+    double f[kMaxOrder + 1];
+    const Vec3 d = q.centre - r;
+    const int l = q.l, w = l + 1;
+    boys(l, q.p * length2(d), f);
+    const double* c = &coefficients_[q.first];
+    if (l == 0) return c[0] * f[0];
+    // R[t][u][v] of McMurchie and Davidson for the orders n = l ... 0, flattened
+    double R[(kMaxOrder + 1) * (kMaxOrder + 1) * (kMaxOrder + 1)], S[(kMaxOrder + 1) * (kMaxOrder + 1) * (kMaxOrder + 1)];
+    const auto at = [w](int t, int u, int s) { return idx((t * w + u) * w + s); };
+    double *cur = R, *old = S;
+    for (int n = l; n >= 0; --n) {
+        std::swap(cur, old);
+        const int top = l - n;
+        cur[0] = std::pow(-2 * q.p, n) * f[n];
+        for (int t = 0; t <= top; ++t)
+            for (int u = 0; u <= top - t; ++u)
+                for (int s = 0; s <= top - t - u; ++s) {
+                    if (t + u + s == 0) continue;
+                    double x;
+                    if (t > 0) x = d.x * old[at(t - 1, u, s)] + (t > 1 ? (t - 1) * old[at(t - 2, u, s)] : 0.0);
+                    else if (u > 0) x = d.y * old[at(t, u - 1, s)] + (u > 1 ? (u - 1) * old[at(t, u - 2, s)] : 0.0);
+                    else x = d.z * old[at(t, u, s - 1)] + (s > 1 ? (s - 1) * old[at(t, u, s - 2)] : 0.0);
+                    cur[at(t, u, s)] = x;
+                }
+    }
+    double sum = 0;
+    for (int t = 0; t <= l; ++t)
+        for (int u = 0; u <= l - t; ++u)
+            for (int s = 0; s <= l - t - u; ++s) sum += *c++ * cur[at(t, u, s)];
+    return sum;
 }
 
 double PotentialField::value(const Vec3& r) const {
     double v = 0;
     for (std::size_t a = 0; a < nuclei_.size(); ++a) v += charges_[a] / std::max(distance(r, nuclei_[a]), 1e-6);
-    double f[kMaxOrder + 1];
-    // R[t][u][v] of McMurchie and Davidson for the orders n = l ... 0, flattened
-    double R[(kMaxOrder + 1) * (kMaxOrder + 1) * (kMaxOrder + 1)], S[(kMaxOrder + 1) * (kMaxOrder + 1) * (kMaxOrder + 1)];
-    for (const Pair& q : pairs_) {
-        const Vec3 d = q.centre - r;
-        const int l = q.l, w = l + 1;
-        boys(l, q.p * length2(d), f);
-        const double* c = &coefficients_[q.first];
-        if (l == 0) {
-            v -= c[0] * f[0];
-            continue;
-        }
-        const auto at = [w](int t, int u, int s) { return idx((t * w + u) * w + s); };
-        double *cur = R, *old = S;
-        for (int n = l; n >= 0; --n) {
-            std::swap(cur, old);
-            const int top = l - n;
-            cur[0] = std::pow(-2 * q.p, n) * f[n];
-            for (int t = 0; t <= top; ++t)
-                for (int u = 0; u <= top - t; ++u)
-                    for (int s = 0; s <= top - t - u; ++s) {
-                        if (t + u + s == 0) continue;
-                        double x;
-                        if (t > 0) x = d.x * old[at(t - 1, u, s)] + (t > 1 ? (t - 1) * old[at(t - 2, u, s)] : 0.0);
-                        else if (u > 0) x = d.y * old[at(t, u - 1, s)] + (u > 1 ? (u - 1) * old[at(t, u - 2, s)] : 0.0);
-                        else x = d.z * old[at(t, u, s - 1)] + (s > 1 ? (s - 1) * old[at(t, u, s - 2)] : 0.0);
-                        cur[at(t, u, s)] = x;
+    for (const Pair& q : pairs_) v -= pair_value(q, r);
+    return v;
+}
+
+namespace {
+
+// The radii (bohr) from which the rings of a site are far
+constexpr double kRadius[] = {1.5, 2.5, 3.5, 5, 7, 10, 14, 20};
+
+// The derivatives of 1/r with respect to x, y, z up to some order: their places, and the lower ones they follow from.
+struct Multipoles {
+    struct Term {
+        int t, u, v, n;
+        int down[3], twice[3];   // one, two derivatives less with respect to x, y, z; `size` if there is none
+    };
+    std::vector<Term> terms;
+    int size = 0;
+    explicit Multipoles(int order) {
+        std::vector<int> place(idx((order + 1) * (order + 1) * (order + 1)), -1);
+        const auto at = [&](int t, int u, int v) -> int& { return place[idx((t * (order + 1) + u) * (order + 1) + v)]; };
+        for (int n = 0; n <= order; ++n)
+            for (int t = n; t >= 0; --t)
+                for (int u = n - t; u >= 0; --u) at(t, u, n - t - u) = size++;
+        for (int n = 0; n <= order; ++n)
+            for (int t = n; t >= 0; --t)
+                for (int u = n - t; u >= 0; --u) {
+                    const int v = n - t - u;
+                    Term x{t, u, v, n, {size, size, size}, {size, size, size}};
+                    if (t > 0) x.down[0] = at(t - 1, u, v);
+                    if (u > 0) x.down[1] = at(t, u - 1, v);
+                    if (v > 0) x.down[2] = at(t, u, v - 1);
+                    if (t > 1) x.twice[0] = at(t - 2, u, v);
+                    if (u > 1) x.twice[1] = at(t, u - 2, v);
+                    if (v > 1) x.twice[2] = at(t, u, v - 2);
+                    terms.push_back(x);
+                }
+    }
+};
+
+double factorial(int n) { return n < 2 ? 1 : n * factorial(n - 1); }
+
+}  // namespace
+
+// Far from it a pair is the point multipoles q_tuv = c_tuv sqrt(pi/p) / 2 at its centre P = C + s, which are moved to the
+// nucleus C by the Taylor series of 1/|C + s - r|. The error of a pair: what is left of its extent (exp(-p R^2)), and the
+// first term that is left out, q (L+1)! / (L+1-n)! |s|^(L+1-n) / R^(L+2).
+void PotentialField::gather() {
+    if (nuclei_.empty() || pairs_.empty()) return;
+    static const Multipoles table(kOrder);
+    constexpr double kError = 1e-7;   // of one pair
+    struct Place {
+        int site, ring;
+    };
+    std::vector<Place> places(pairs_.size());
+    parallel_for(pairs_.size(), 2048, [&](std::size_t b, std::size_t e) {
+        for (std::size_t i = b; i < e; ++i) {
+            const Pair& q = pairs_[i];
+            int best = 0;
+            for (std::size_t a = 1; a < nuclei_.size(); ++a)
+                if (length2(q.centre - nuclei_[a]) < length2(q.centre - nuclei_[idx(best)])) best = static_cast<int>(a);
+            const double s = distance(q.centre, nuclei_[idx(best)]), scale = 0.5 * std::sqrt(kPi / q.p);
+            double far = s + std::sqrt(std::max(1.0, std::log(std::max(q.size * scale / kError, 1.0))) / q.p);
+            const double* c = &coefficients_[q.first];
+            for (int t = 0; t <= q.l && q.l <= kOrder; ++t)
+                for (int u = 0; u <= q.l - t; ++u)
+                    for (int v = 0; v <= q.l - t - u; ++v) {
+                        const int n = t + u + v, left = kOrder + 1 - n;
+                        const double error = std::fabs(*c++) * scale * factorial(kOrder + 1) / factorial(left) * std::pow(s, left);
+                        far = std::max(far, std::pow(error / kError, 1.0 / (kOrder + 2)));
                     }
+            int ring = 0;
+            while (ring < kRings && kRadius[ring] < far) ++ring;
+            if (q.l > kOrder) ring = kRings;   // its multipoles do not fit into the expansion
+            places[i] = {best, ring};
         }
-        double sum = 0;
-        for (int t = 0; t <= l; ++t)
-            for (int u = 0; u <= l - t; ++u)
-                for (int s = 0; s <= l - t - u; ++s) sum += *c++ * cur[at(t, u, s)];
-        v -= sum;
+    });
+    std::vector<std::size_t> order(pairs_.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return places[a].site != places[b].site ? places[a].site < places[b].site : places[a].ring < places[b].ring;
+    });
+    std::vector<Pair> sorted;
+    sorted.reserve(pairs_.size());
+    sites_.resize(nuclei_.size());
+    std::size_t next = 0;
+    for (std::size_t a = 0; a < sites_.size(); ++a) {
+        sites_[a].centre = nuclei_[a];
+        for (int ring = 0; ring <= kRings; ++ring) {
+            sites_[a].first[ring] = next;
+            for (; next < order.size() && idx(places[order[next]].site) == a && places[order[next]].ring == ring; ++next) sorted.push_back(pairs_[order[next]]);
+        }
+        sites_[a].first[kRings + 1] = next;
+    }
+    pairs_ = std::move(sorted);
+    parallel_for(sites_.size(), 1, [&](std::size_t b, std::size_t e) {
+        for (std::size_t a = b; a < e; ++a) {
+            Site& site = sites_[a];
+            site.moments.assign(idx(kRings * kMoments), 0.0);
+            for (int ring = 0; ring < kRings; ++ring) {
+                double* m = &site.moments[idx(ring * kMoments)];
+                for (std::size_t i = site.first[ring]; i < site.first[ring + 1]; ++i) {
+                    const Pair& q = pairs_[i];
+                    const Vec3 s = q.centre - site.centre;
+                    double x[kOrder + 1] = {1}, y[kOrder + 1] = {1}, z[kOrder + 1] = {1};   // s^k / k!
+                    for (int k = 1; k <= kOrder; ++k) {
+                        x[k] = x[k - 1] * s.x / k;
+                        y[k] = y[k - 1] * s.y / k;
+                        z[k] = z[k - 1] * s.z / k;
+                    }
+                    const double scale = 0.5 * std::sqrt(kPi / q.p);
+                    const double* c = &coefficients_[q.first];
+                    for (int t = 0; t <= q.l; ++t)
+                        for (int u = 0; u <= q.l - t; ++u)
+                            for (int v = 0; v <= q.l - t - u; ++v) {
+                                const double charge = scale * *c++;
+                                if (charge == 0) continue;
+                                for (int k = 0; k < kMoments; ++k) {
+                                    const Multipoles::Term& term = table.terms[idx(k)];
+                                    if (term.t >= t && term.u >= u && term.v >= v) m[k] += charge * x[term.t - t] * y[term.u - u] * z[term.v - v];
+                                }
+                            }
+                }
+                for (int k = 0; k < kMoments; ++k) {
+                    const Multipoles::Term& term = table.terms[idx(k)];
+                    m[k] *= factorial(term.t) * factorial(term.u) * factorial(term.v);   // for Taylor coefficients instead of derivatives
+                    if (ring > 0) m[k] += m[k - kMoments];
+                }
+            }
+        }
+    });
+}
+
+double PotentialField::quick(const Vec3& r) const {
+    if (sites_.empty()) return value(r);
+    static const Multipoles table(kOrder);
+    double v = 0;
+    for (std::size_t a = 0; a < sites_.size(); ++a) {
+        const Site& site = sites_[a];
+        const Vec3 d = site.centre - r;
+        const double R2 = length2(d), R = std::sqrt(R2);
+        v += charges_[a] / std::max(R, 1e-6);
+        int ring = 0;
+        while (ring < kRings && kRadius[ring] <= R) ++ring;
+        if (ring > 0 && site.first[ring] > site.first[0]) {
+            // the Taylor coefficients of 1/|d| (Z.-H. Duan, R. Krasny, J. Comput. Chem. 22, 184 (2001))
+            double t[kMoments + 1];
+            t[kMoments] = 0;
+            t[0] = 1 / R;
+            const double* m = &site.moments[idx((ring - 1) * kMoments)];
+            double sum = m[0] * t[0];
+            for (int k = 1; k < kMoments; ++k) {
+                const Multipoles::Term& x = table.terms[idx(k)];
+                t[k] = -((2 * x.n - 1) * (d.x * t[x.down[0]] + d.y * t[x.down[1]] + d.z * t[x.down[2]]) + (x.n - 1) * (t[x.twice[0]] + t[x.twice[1]] + t[x.twice[2]])) / (x.n * R2);
+                sum += m[k] * t[k];
+            }
+            v -= sum;
+        }
+        for (std::size_t i = site.first[ring]; i < site.first[kRings + 1]; ++i) v -= pair_value(pairs_[i], r);
     }
     return v;
 }

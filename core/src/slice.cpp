@@ -35,7 +35,7 @@ std::vector<float> sample_smooth(const Field& field, const SlicePlane& plane, in
             check(task);
             for (std::size_t k = b; k < e; ++k) {
                 const auto [x, y] = wanted[k];
-                at(x, y) = field.value(corner + plane.right * (step * x) - plane.up * (step * y));
+                at(x, y) = field.quick(corner + plane.right * (step * x) - plane.up * (step * y));
             }
         });
         wanted.clear();

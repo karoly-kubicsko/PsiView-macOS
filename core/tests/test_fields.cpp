@@ -1,5 +1,6 @@
 // Orbitals, densities and potentials against PySCF (core/tests/reference/make_reference.py) and exact solutions.
 #include <nlohmann/json.hpp>
+#include <random>
 
 #include "check.h"
 #include "psiview/analysis.h"
@@ -124,6 +125,28 @@ TEST(hydrogen_like_orbitals) {
     CHECK_NEAR(d.orbitals.sets[0].orbitals[1].energy, -0.125, 1e-15);
     CHECK_EQ(hydrogen_document(3, 1).title, "Li²⁺");
     CHECK_THROWS(HydrogenicField(2, 2, 0, 1), std::invalid_argument, "no such");
+}
+
+TEST(quick_potentials) {
+    // with multipoles for what is far away: compared with the exact sum, near the nuclei and far from them
+    for (const char* name : {TEST_DATA "water-ccpvdz.molden", TEST_DATA "hof-ccpvtz.molden", EXAMPLES "caffeine.out"}) {
+        const Document d = read_file(name);
+        const auto v = make_field(d, {FieldKind::potential, -1, 0});
+        Box box;
+        for (const Vec3& p : d.positions) box.add(p);
+        box.grow(6);
+        std::mt19937 random(11);
+        std::uniform_real_distribution<double> u(0, 1);
+        double worst = 0;
+        for (int k = 0; k < 150; ++k) {
+            const Vec3 s = box.size(), p = k % 3 ? box.lo + Vec3{u(random) * s.x, u(random) * s.y, u(random) * s.z}
+                                                  : d.positions[static_cast<std::size_t>(k) % d.positions.size()] + Vec3{u(random), u(random), u(random)} * 1.5;
+            worst = std::max(worst, std::fabs(v->quick(p) - v->value(p)));
+        }
+        CHECK_NEAR(worst, 0, 1e-6);
+        CHECK(worst > 0);   // it is another way indeed
+        CHECK_NEAR(v->quick(box.centre() + Vec3{300, 0, 0}), v->value(box.centre() + Vec3{300, 0, 0}), 1e-7);
+    }
 }
 
 TEST(potential_of_a_gaussian_charge) {

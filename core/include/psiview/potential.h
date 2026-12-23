@@ -18,9 +18,19 @@ public:
                    const std::vector<double>& charges);
     double value(const Vec3& p) const override;
     double value(const Vec3& p, Vec3& gradient) const override;   // by central differences
+    // Pairs that are far enough away act as point multipoles: they are summed once for every nucleus.
+    double quick(const Vec3& p) const override;
     Box extent(double level) const override;
 
 private:
+    static constexpr int kOrder = 8, kMoments = (kOrder + 1) * (kOrder + 2) * (kOrder + 3) / 6, kRings = 8;
+    // The pairs around a nucleus, in the order of the distance from which they act as multipoles.
+    struct Site {
+        Vec3 centre;
+        std::size_t first[kRings + 2] = {};   // of the pairs that are far from the radius of the ring on; the last ring: never
+        std::vector<double> moments;          // for every ring those of all pairs up to it
+    };
+    void gather();
     struct Pair {
         Vec3 centre;
         double p = 0;                  // the sum of the exponents
@@ -28,7 +38,9 @@ private:
         int l = 0;                     // the highest order of its Hermite functions
         std::size_t first = 0;         // of its coefficients
     };
+    double pair_value(const Pair& q, const Vec3& r) const;
     std::vector<Pair> pairs_;
+    std::vector<Site> sites_;
     std::vector<double> coefficients_;  // for t + u + v <= l, in the order of the loops over t, u, v
     std::vector<Vec3> nuclei_;
     std::vector<double> charges_;

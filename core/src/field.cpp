@@ -51,7 +51,7 @@ std::vector<float> Field::sample(const Grid& g, const Task* task) const {
         check(task);
         for (std::size_t row = b; row < e; ++row) {
             const int j = static_cast<int>(row % idx(g.n[1])), k = static_cast<int>(row / idx(g.n[1]));
-            for (int i = 0; i < g.n[0]; ++i) out[g.index(i, j, k)] = static_cast<float>(value(g.point(i, j, k)));
+            for (int i = 0; i < g.n[0]; ++i) out[g.index(i, j, k)] = static_cast<float>(quick(g.point(i, j, k)));
         }
     });
     return out;

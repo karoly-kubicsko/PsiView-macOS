@@ -419,7 +419,7 @@ bool paint_from_few(Mesh& mesh, const Field& paint, double h, double tolerance, 
     for (const auto& [k, v] : known) few.push_back(v.first);
     std::sort(few.begin(), few.end());
     const auto compute = [&](std::size_t i) {
-        if (std::isnan(exact[i])) exact[i] = static_cast<float>(paint.value(vertex(mesh.positions, i)));
+        if (std::isnan(exact[i])) exact[i] = static_cast<float>(paint.quick(vertex(mesh.positions, i)));
         return exact[i];
     };
     parallel_for(few.size(), 32, [&](std::size_t b, std::size_t e) {
@@ -508,7 +508,7 @@ void paint_mesh(Mesh& mesh, const Field& paint, const Task* task, double toleran
     }
     parallel_for(n, 128, [&](std::size_t b, std::size_t e) {
         check(task);
-        for (std::size_t i = b; i < e; ++i) mesh.values[i] = !exact.empty() && !std::isnan(exact[i]) ? exact[i] : static_cast<float>(paint.value(vertex(mesh.positions, i)));
+        for (std::size_t i = b; i < e; ++i) mesh.values[i] = !exact.empty() && !std::isnan(exact[i]) ? exact[i] : static_cast<float>(tolerance > 0 ? paint.quick(vertex(mesh.positions, i)) : paint.value(vertex(mesh.positions, i)));
     });
 }
 
