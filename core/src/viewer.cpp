@@ -14,8 +14,6 @@ namespace {
 inline std::size_t idx(int i) { return static_cast<std::size_t>(i); }
 constexpr double kToBohr = 1.0 / kBohrInAngstrom;
 
-double linear(double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); }
-
 void put(float* out, const Vec3& v) {
     out[0] = static_cast<float>(v.x);
     out[1] = static_cast<float>(v.y);
@@ -1054,9 +1052,9 @@ pv_uniforms Viewer::uniforms(double w, double h, bool zero_to_one, int picture, 
             break;
     }
     const auto background = [&](float* out, const Tone& t) {
-        out[0] = static_cast<float>(linear(t.r));
-        out[1] = static_cast<float>(linear(t.g));
-        out[2] = static_cast<float>(linear(t.b));
+        out[0] = static_cast<float>(light_from_srgb(t.r));
+        out[1] = static_cast<float>(light_from_srgb(t.g));
+        out[2] = static_cast<float>(light_from_srgb(t.b));
         out[3] = transparent ? 0.0f : 1.0f;
     };
     background(u.background_top, top);

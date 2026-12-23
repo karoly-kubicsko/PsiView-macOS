@@ -11,9 +11,11 @@
 
 struct Options {
     std::vector<std::string> files;
-    std::string picture;               // the PNG file to write; empty: a window
+    std::string picture;               // the PNG, PDF or SVG file to write; empty: a window
     int width = 1600, height = 1200;
     bool transparent = false;
+    bool ray = false;                  // follow the light instead of drawing with the graphics card, or with areas and lines
+    double centimetres = 0;            // the width of a PDF or SVG; 0: the usual one
 
     std::string show;                  // "HOMO", "LUMO+1", "5", "density", "spin", "potential", "none"
     std::string set;                   // "alpha", "beta", "natural" or a number from 1
@@ -40,5 +42,5 @@ std::optional<psiview::FieldChoice> find_field(const psiview::Document& d, const
 // Writes the picture without a window; the exit status.
 int make_picture(const Options& o);
 
-// PNG file of an image; false if it cannot be written.
-bool write_png(const psiview::Image& image, const std::string& path);
+// Throws std::runtime_error if it cannot be written.
+void write_file(const std::string& content, const std::string& path);

@@ -56,6 +56,8 @@ char* pv_document_xyz(const pv_document* d, int sequence, int frame);
 pv_task* pv_task_create(void);
 void pv_task_cancel(pv_task* t);
 bool pv_task_cancelled(const pv_task* t);
+/* How far a picture has got (0 ... 1); of other computations always 0. */
+double pv_task_progress(const pv_task* t);
 void pv_task_free(pv_task* t);
 
 enum {
@@ -216,6 +218,32 @@ void pv_viewer_uniforms(const pv_viewer* v, double pixels_wide, double pixels_hi
 /* The overlay; returns the number of items, at most `capacity` are written. */
 int pv_viewer_labels(const pv_viewer* v, pv_label* labels, int capacity);
 int pv_viewer_lines(const pv_viewer* v, pv_line* lines, int capacity);
+
+/* ---- pictures as files -------------------------------------------------------------------------------------------- */
+
+/* Gives a viewer the view for a picture of another shape (width / height): everything in the free part of the view is in it. */
+void pv_viewer_shape_picture(pv_viewer* v, double shape);
+
+/* What a viewer shows, frozen for a picture of some shape: made on the thread of the viewer, used from any. */
+typedef struct pv_scene pv_scene;
+pv_scene* pv_scene_create(const pv_viewer* v, double shape, bool transparent, char** error);
+void pv_scene_free(pv_scene* s);
+
+enum { PV_PICTURE_PNG = 0, PV_PICTURE_PDF = 1, PV_PICTURE_SVG = 2 };
+typedef struct pv_picture_options {
+    int format;                   /* PV_PICTURE_* */
+    bool ray;                     /* follow the light; without it a PDF or SVG is a drawing of areas and lines (a PNG needs it) */
+    int width, height;            /* of a ray-traced picture, in pixels */
+    double millimetres;           /* the width of a PDF or SVG */
+    double dots_per_inch;         /* of a PNG */
+} pv_picture_options;
+
+typedef struct pv_file pv_file;
+/* The content of the file. Can take a while. */
+pv_file* pv_scene_export(const pv_scene* s, const pv_picture_options* options, pv_task* task, char** error);
+const uint8_t* pv_file_bytes(const pv_file* f);
+size_t pv_file_size(const pv_file* f);
+void pv_file_free(pv_file* f);
 
 #ifdef __cplusplus
 }

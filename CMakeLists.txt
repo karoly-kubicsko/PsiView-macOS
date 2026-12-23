@@ -22,13 +22,14 @@ if(PSIVIEW_SANITIZE)
 endif()
 
 find_package(Threads REQUIRED)
+find_package(ZLIB REQUIRED)
 
 # ---- the core
 file(GLOB PSIVIEW_CORE_SOURCES CONFIGURE_DEPENDS core/src/*.cpp)
 add_library(psiview_core STATIC ${PSIVIEW_CORE_SOURCES})
 target_include_directories(psiview_core PUBLIC core/include)
 target_include_directories(psiview_core SYSTEM PRIVATE third_party)
-target_link_libraries(psiview_core PUBLIC Threads::Threads)
+target_link_libraries(psiview_core PUBLIC Threads::Threads PRIVATE ZLIB::ZLIB)
 target_compile_definitions(psiview_core PRIVATE PSIVIEW_VERSION="${PROJECT_VERSION}")
 set_target_properties(psiview_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # the loops over grid points and orbitals profit from vectorisation

@@ -146,6 +146,7 @@ targets:
         CLANG_CXX_LANGUAGE_STANDARD: c++17
         CLANG_CXX_LIBRARY: libc++
         SYSTEM_HEADER_SEARCH_PATHS: "$(SRCROOT)/../third_party"
+        OTHER_LDFLAGS: "-lz"   # PNG and PDF files are compressed with the zlib of the system
         GCC_PREPROCESSOR_DEFINITIONS: '$(inherited) PSIVIEW_VERSION=\"$(MARKETING_VERSION)\"'
       configs:
         Release:

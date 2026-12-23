@@ -3,7 +3,6 @@
 #pragma once
 
 #include <cstdint>
-#include <functional>
 #include <vector>
 
 #include "psiview/scene.h"
@@ -18,8 +17,6 @@ inline Rgb operator+(const Rgb& a, const Rgb& b) { return {a.r + b.r, a.g + b.g,
 inline Rgb operator*(const Rgb& a, double s) { return {a.r * s, a.g * s, a.b * s}; }
 inline Rgb operator*(const Rgb& a, const Rgb& b) { return {a.r * b.r, a.g * b.g, a.b * b.b}; }
 inline Rgb mix(const Rgb& a, const Rgb& b, double t) { return a * (1 - t) + b * t; }
-double linear_light(double srgb);
-double srgb_from_light(double light);   // 0 ... 1
 
 // The solid thing that is seen
 struct Hit {
@@ -50,10 +47,12 @@ public:
     enum class Purpose { picture, drawing };
     Tracer(const Scene& scene, Purpose purpose);
 
-    // Through the place (x, y) of the picture, in points from the upper left corner
+    // Through the place (x, y) of the picture, in points from the upper left corner: everything, or only the solid thing
     void look(double x, double y, Sight& sight) const;
-    // The light of a solid thing: `open`, how open its surroundings are, and `sun`, how much of the main light arrives (0 ... 1)
-    Rgb shade(const Hit& hit, double open, double sun, double y) const;
+    Hit solid(double x, double y) const;
+    // The light of a solid thing: `open`, how open its surroundings are, and `sun`, how much of the main light arrives (0 ... 1);
+    // `ink`: what an outline leaves of it
+    Rgb shade(const Hit& hit, double open, double sun, double y, double ink = 1) const;
     Rgb background(double y) const;
     const Vec3& sun() const { return key_; }                                   // the direction towards the main light
 
@@ -77,6 +76,7 @@ private:
     Corner corner(const Vec3& world) const;
     Ray ray(double x, double y) const;
     void sort_into_cells();
+    std::size_t cell_at(double x, double y) const;
     bool sphere(const Vec3& centre, double radius, const Ray& ray, double& t) const;
     bool bar(std::size_t k, const Ray& ray, Hit& hit) const;
     Rgb lit(const Rgb& albedo, const Vec3& n, const Vec3& v, double open, double sun, double& highlight) const;

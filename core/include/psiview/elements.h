@@ -12,6 +12,9 @@ struct Colour {
     float r = 0, g = 0, b = 0;
 };
 inline bool operator==(const Colour& a, const Colour& b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
+// Between sRGB and linear light, both from 0 to 1.
+double light_from_srgb(double c);
+double srgb_from_light(double c);
 
 // "H" ... "Og"; "X" for Z = 0 (a dummy or ghost atom) and beyond the table.
 const char* element_symbol(int Z);
