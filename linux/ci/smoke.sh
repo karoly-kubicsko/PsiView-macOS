@@ -3,7 +3,7 @@
 #
 #   smoke.sh path/to/psiview OUTPUT_FOLDER
 #
-# Needs xvfb, openbox, picom, xdotool, imagemagick and dbus. Exit status 0 if every window came up, stayed up and reported no
+# Needs xvfb, openbox, picom, xdotool, imagemagick, poppler-utils, librsvg2-bin and dbus. Exit status 0 if every window came up, stayed up and reported no
 # error, and every picture shows something. In OUTPUT_FOLDER: the pictures, results.txt, and the messages of what failed.
 set -u
 PSIVIEW="$1"
@@ -127,7 +127,39 @@ xdotool key Escape
 sleep 1
 stop
 
-# pictures from the command line
+# pictures from the command line: the graphics card, the light followed, and PDF and SVG files, drawn by other programs
+make() {   # NAME.ENDING ARGUMENTS ...
+    local file="$OUT/$1"
+    shift
+    if ! "$PSIVIEW" "$EXAMPLES/formaldehyde.out" --show HOMO --size 800x600 --transparent "$@" --picture "$file" > "$WORK/picture.log" 2>&1 || [ ! -s "$file" ]; then
+        fail "$(basename "$file"): $(cat "$WORK/picture.log")"
+        return 1
+    fi
+}
+like() {   # NAME PICTURE: not far from the one the light made
+    local d
+    convert "$OUT/ray.png" -background white -flatten "$WORK/a.png"
+    convert "$2" -background white -flatten -resize '800x600!' "$WORK/b.png"
+    d="$(compare -metric MAE "$WORK/a.png" "$WORK/b.png" null: 2>&1 | sed 's/.*(\(.*\))/\1/')"
+    if awk -v d="$d" 'BEGIN { exit !(d ~ /^[0-9.e-]+$/ && d + 0 < 0.02) }'; then note "passed $1 ($d)"; else fail "$1: differs by $d"; fi
+}
+make ray.png --ray
+alpha="$(convert "$OUT/ray.png" -format '%[fx:p{2,2}.a] %[fx:p{400,300}.a]' info:)"
+[ "$alpha" = "0 1" ] && note "passed ray.png" || fail "ray.png: opacity in the corner and in the middle $alpha"
+make card.png && like card.png "$OUT/card.png"
+if make drawing.svg; then
+    rsvg-convert -w 800 "$OUT/drawing.svg" -o "$OUT/drawing-svg.png" && like drawing.svg "$OUT/drawing-svg.png"
+    ! grep -q "<image" "$OUT/drawing.svg" || fail "drawing.svg: has pixels in it"
+fi
+if make drawing.pdf --labels numbers --width 8.4; then
+    pdftoppm -r 242 -singlefile -png "$OUT/drawing.pdf" "$OUT/drawing-pdf" && make drawing-labels.svg --labels numbers && rsvg-convert -w 800 "$OUT/drawing-labels.svg" -o "$OUT/drawing-labels.png"
+    pdffonts "$OUT/drawing.pdf" | grep -q "CID TrueType .* yes yes yes" || fail "drawing.pdf: its font is not in it"
+    [ "$(pdftotext "$OUT/drawing.pdf" - | tr -d '[:space:]' | grep -o '[CHO]' | sort | tr -d '\n')" = "CHHO" ] || fail "drawing.pdf: its letters are not text"
+    note "passed drawing.pdf"
+fi
+make traced.pdf --ray && pdftoppm -r 116.8 -singlefile -png "$OUT/traced.pdf" "$OUT/traced-pdf" && like traced.pdf "$OUT/traced-pdf.png"
+make traced.svg --ray && rsvg-convert -w 800 "$OUT/traced.svg" -o "$OUT/traced-svg.png" && like traced.svg "$OUT/traced-svg.png"
+"$PSIVIEW" "$EXAMPLES/water.out" --picture /nowhere/water.svg > "$WORK/picture.log" 2>&1 && fail "a file that cannot be written is not reported"
 for show in HOMO density potential; do
     if "$PSIVIEW" "$EXAMPLES/formaldehyde.out" --show "$show" --size 800x600 --picture "$OUT/picture-$show.png" > "$WORK/picture.log" 2>&1 &&
         [ "$(identify -format '%wx%h' "$OUT/picture-$show.png")" = 800x600 ]; then

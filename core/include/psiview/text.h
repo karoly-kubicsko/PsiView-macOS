@@ -47,6 +47,8 @@ bool read_numbers(Lines& lines, std::size_t count, std::vector<double>& out);
 
 // printf with a decimal point.
 std::string format(const char* f, ...) __attribute__((format(printf, 1, 2)));
+// So many hundredths as a decimal number, as short as it can be written: "12.5", "-.07". Fast, for drawings with many points.
+void put_hundredths(std::string& out, long x);
 // A number with a real minus sign, "−0.4931".
 std::string pretty(double x, int decimals);
 

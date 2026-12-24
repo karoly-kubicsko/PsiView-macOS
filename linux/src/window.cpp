@@ -27,6 +27,7 @@ Window::~Window() {
     g_object_set_data(G_OBJECT(window_), "psiview-window", nullptr);   // a dialog may keep the GtkWindow longer
     if (tick_) gtk_widget_remove_tick_callback(view_, tick_);
     if (finer_) g_source_remove(finer_);
+    g_clear_object(&picture_note_);
 }
 
 Window* Window::of(gpointer window) { return static_cast<Window*>(g_object_get_data(G_OBJECT(window), "psiview-window")); }

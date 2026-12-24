@@ -23,6 +23,7 @@ struct SceneView: View {
         .overlay(alignment: .top) { MeasurementArea(model: model).padding(.top, 10) }
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
+                PictureArea(model: model)
                 if let notice = model.notice {
                     Text(notice).padding(.horizontal, 16).padding(.vertical, 8).glassCapsule().padding(.bottom, 10).transition(.opacity)
                 }
@@ -82,6 +83,39 @@ private struct MeasurementBar: View {
                 .accessibilityLabel("Clear measurements")
         }
         .buttonStyle(.borderless)
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
+        .padding(.vertical, 8)
+        .glassCapsule()
+    }
+}
+
+// MARK: - a picture in the making
+
+private struct PictureArea: View {
+    let model: ViewerModel
+
+    var body: some View {
+        let progress = model.pictureProgress
+        ZStack {
+            if let progress { PictureBar(progress: progress) { model.stopPicture() }.padding(.bottom, 10).transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.2), value: progress != nil)
+    }
+}
+
+private struct PictureBar: View {
+    let progress: Double
+    let stop: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Making the picture")
+            ProgressView(value: progress.clamped(to: 0...1)).progressViewStyle(.linear).frame(width: 170).accessibilityLabel("Progress of the picture")
+            Button(action: stop) { Image(systemName: "xmark") }.help("Stop").accessibilityLabel("Stop the picture")
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
         .padding(.leading, 16)
         .padding(.trailing, 12)
         .padding(.vertical, 8)

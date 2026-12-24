@@ -41,6 +41,11 @@
   </branding>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.0" date="2026-12-23">
+      <description>
+        <p>Pictures as PDF and SVG drawings, ray-traced pictures with soft shadows, a transparent background for all of them.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-23">
       <description>
         <p>The first version.</p>

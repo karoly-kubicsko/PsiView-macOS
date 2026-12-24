@@ -6,6 +6,7 @@
 
 #include "psiview/analysis.h"
 #include "psiview/elements.h"
+#include "psiview/export.h"
 #include "psiview/readers.h"
 #include "psiview/text.h"
 #include "psiview/viewer.h"
@@ -36,6 +37,12 @@ struct pv_slice {
 };
 struct pv_viewer {
     Viewer v;
+};
+struct pv_scene {
+    Scene s;
+};
+struct pv_file {
+    std::string content;
 };
 
 namespace {
@@ -179,6 +186,7 @@ void pv_task_cancel(pv_task* t) {
     if (t) t->t.cancelled = true;
 }
 bool pv_task_cancelled(const pv_task* t) { return t && t->t.cancelled; }
+double pv_task_progress(const pv_task* t) { return t ? static_cast<double>(t->t.progress) : 0; }
 void pv_task_free(pv_task* t) { delete t; }
 
 pv_field* pv_field_create(const pv_document* d, int kind, int a, int b, pv_task* task, char** error) {
@@ -468,5 +476,32 @@ int pv_viewer_lines(const pv_viewer* v, pv_line* out, int capacity) {
     for (std::size_t k = 0; k < l.size() && static_cast<int>(k) < capacity; ++k) out[k] = l[k];
     return static_cast<int>(l.size());
 }
+
+// ---------------------------------------------------------------------------------------------- pictures as files
+
+void pv_viewer_shape_picture(pv_viewer* v, double shape) { v->v.set_viewport(picture_view(v->v.viewport(), shape)); }
+
+pv_scene* pv_scene_create(const pv_viewer* v, double shape, bool transparent, char** error) {
+    if (!v || !(shape > 0)) return nullptr;
+    return guarded(error, [&]() -> pv_scene* { return new pv_scene{freeze(v->v, shape, transparent)}; });
+}
+void pv_scene_free(pv_scene* s) { delete s; }
+
+pv_file* pv_scene_export(const pv_scene* s, const pv_picture_options* o, pv_task* task, char** error) {
+    if (!s || !o || o->format < PV_PICTURE_PNG || o->format > PV_PICTURE_SVG) return nullptr;
+    return guarded(error, [&]() -> pv_file* {
+        PictureOptions p;
+        p.format = static_cast<PictureFormat>(o->format);
+        p.ray = o->ray;
+        p.width = o->width;
+        p.height = o->height;
+        p.millimetres = clamp(o->millimetres, 1, 5000);
+        p.dots_per_inch = clamp(o->dots_per_inch, 1, 10000);
+        return new pv_file{export_picture(s->s, p, task_of(task))};
+    });
+}
+const uint8_t* pv_file_bytes(const pv_file* f) { return f ? reinterpret_cast<const uint8_t*>(f->content.data()) : nullptr; }
+size_t pv_file_size(const pv_file* f) { return f ? f->content.size() : 0; }
+void pv_file_free(pv_file* f) { delete f; }
 
 }  // extern "C"

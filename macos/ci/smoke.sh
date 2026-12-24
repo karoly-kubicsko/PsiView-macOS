@@ -90,24 +90,76 @@ press "Molecule"
 check 04-benzene-molecule "Coordinates (Å)" "Basis functions" "C₆H₆"
 show 05-water-lumo-slice "-example water -show LUMO -slice YES" "Orbital 6 (LUMO)" "Molecular plane" "Offset"
 press "Save Picture"
-check 06-picture-sheet "Shape" "Size" "Transparent background" "Save…" "4K – "
-# through the save panel of the system, which gives the sandboxed application the right to write
-press "Save…"
-sleep 4
-picture 06b-save-panel
-"$UI" press "Save" 2> /dev/null || osascript -e 'tell application "System Events" to keystroke return'
-saved=""
-for _ in $(seq 40); do
-    saved="$(find ~ -maxdepth 3 -name "water*.png" -newer "$UI" -size +20k 2> /dev/null | head -n 1)"
-    [ -n "$saved" ] && break
-    sleep 0.5
-done
-if [ -n "$saved" ] && [ "$(sips -g pixelHeight "$saved" | tail -n 1 | tr -dc 0-9)" = 2160 ]; then
-    cp "$saved" "$OUT/saved-picture.png"
-    note "passed 06b-save-panel"
-else
-    fail "06b-save-panel: no picture of 2160 lines was saved ($saved)"
+check 06-picture-sheet "Format" "PNG" "PDF" "SVG" "Rendering" "Ray (slow)" "Shape" "Size" "Transparent background" "Copy" "Save…" "4K – "
+
+# save NAME EXTENSION: what the sheet is set to, through the save panel of the system, which gives the sandboxed application the
+# right to write. The file goes to OUTPUT_FOLDER/NAME.EXTENSION.
+save() {
+    local saved="" before
+    touch "$WORK/before"
+    press "Save…"
+    sleep 4
+    picture "$1-panel"
+    "$UI" press "Save" 2> /dev/null || osascript -e 'tell application "System Events" to keystroke return'
+    for k in $(seq 240); do
+        [ "$k" = 2 ] && picture "$1-working"
+        saved="$(find ~ -maxdepth 3 -name "water*.$2" -newer "$WORK/before" -size +8k 2> /dev/null | head -n 1)"
+        [ -n "$saved" ] && break
+        sleep 0.5
+    done
+    if [ -z "$saved" ]; then
+        fail "$1: no .$2 file was saved"
+        return 1
+    fi
+    sleep 1
+    mv "$saved" "$OUT/$1.$2"
+}
+# like NAME A B MOST: two pictures must not differ by more than MOST (of 255, on the average)
+like() {
+    local d
+    d="$("$UI" compare "$2" "$3" 2>&1)"
+    if awk -v d="$d" -v most="$4" 'BEGIN { exit !(d ~ /^[0-9.]+$/ && d + 0 <= most) }'; then note "passed $1 (differs by $d)"; else fail "$1: differs by $d, more than $4"; fi
+}
+# as the system shows it in the Finder: Quick Look draws PDF and SVG files with the code of Preview and Safari
+quick_look() {
+    qlmanage -t -s 1200 -o "$OUT" "$1" > "$WORK/qlmanage.txt" 2>&1
+    [ -s "$1.png" ] || fail "Quick Look shows nothing of $(basename "$1"): $(tail -n 2 "$WORK/qlmanage.txt")"
+}
+
+# ---- PNG by the graphics card
+if save 06b-png png; then
+    seen="$("$UI" look "$OUT/06b-png.png")"
+    case "$seen" in *x2160\ corner\ 255\ *) note "passed 06b-png ($seen)" ;; *) fail "06b-png: $seen" ;; esac
 fi
+# ---- the sheet follows the choices, and keeps them
+press "Save Picture"
+sleep 1
+press "PDF"
+check 06c-sheet-pdf "Vector" "Two columns – 17.4 × " "sharp at every size"
+press "Ray (slow)"
+check 06d-sheet-pdf-ray "The ray-traced picture" "4K – "
+press "Vector"
+"$UI" switch "Transparent background" || fail "the switch of the transparent background cannot be pressed"
+sleep 0.5
+# ---- PDF, a drawing without a background
+save 06e-pdf pdf && quick_look "$OUT/06e-pdf.pdf"
+check 06e-saved "Saved “water.pdf”"
+# ---- SVG
+press "Save Picture"
+sleep 1
+press "SVG"
+save 06f-svg svg && quick_look "$OUT/06f-svg.svg"
+# ---- PNG, ray-traced, without a background
+press "Save Picture"
+sleep 1
+press "PNG"
+press "Ray (slow)"
+if save 06g-ray png; then
+    seen="$("$UI" look "$OUT/06g-ray.png")"
+    case "$seen" in *x2160\ corner\ 0\ middle\ 2[0-9][0-9]) note "passed 06g-ray ($seen)" ;; *) fail "06g-ray: $seen, not without a background" ;; esac
+fi
+[ -s "$OUT/06e-pdf.pdf.png" ] && [ -s "$OUT/06g-ray.png" ] && like 06e-pdf "$OUT/06e-pdf.pdf.png" "$OUT/06g-ray.png" 2.5
+[ -s "$OUT/06f-svg.svg.png" ] && [ -s "$OUT/06g-ray.png" ] && like 06f-svg "$OUT/06f-svg.svg.png" "$OUT/06g-ray.png" 2.5
 show 07-caffeine-potential-dark "-example caffeine -appearanceChoice dark" "Electrostatic potential. The surface encloses 99" "Potential on the surface"
 show 08-formaldehyde-nodal-plane "-example formaldehyde -show LUMO -slice YES" "This is a nodal plane"
 show 09-allyl-spin "-example allyl-radical" "Spin density. The surface encloses" "UHF canonical alpha orbitals"

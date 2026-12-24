@@ -36,6 +36,8 @@ final class ViewerModel {
     var showsPictureSheet = false
     /// Something that has just been done, shown for a moment.
     private(set) var notice: String?
+    /// How far the picture has got that is being made in the background, from 0 to 1; nil: there is none.
+    private(set) var pictureProgress: Double?
     private(set) var page = Page.molecule
 
     // MARK: the function that is shown
@@ -118,6 +120,7 @@ final class ViewerModel {
     @ObservationIgnored private let loading = LatestWork()
     @ObservationIgnored private let surfaceWork = LatestWork()
     @ObservationIgnored private let sliceWork = LatestWork()
+    @ObservationIgnored private let pictureWork = LatestWork()
     @ObservationIgnored private var refinement: Task<Void, Never>?
     @ObservationIgnored private var noticeEnd: Task<Void, Never>?
 
@@ -549,6 +552,51 @@ final class ViewerModel {
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { self?.notice = nil }
         }
+    }
+
+    // MARK: - pictures
+
+    /// There is something to show, and no picture is being made.
+    var canMakePicture: Bool { !isWelcome && document != nil && pictureProgress == nil }
+
+    /// Makes a picture in the background from what is shown now; the view can be used meanwhile. `finish` runs in the background
+    /// with the content of the file, `done` afterwards with what was made. Neither is called if it is stopped.
+    func makePicture(_ options: PictureOptions, finish: @escaping @Sendable (Data) throws -> Void = { _ in }, done: @escaping (Data) -> Void) {
+        let scene: CoreScene
+        do {
+            scene = try CoreScene(of: viewer, shape: options.shape, isTransparent: options.isTransparent)
+        } catch {
+            alert = "The picture could not be made. \(error.localizedDescription)"
+            return
+        }
+        // the system must not slow it down while the application is hidden
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Making a picture")
+        pictureProgress = 0
+        pictureWork.run { task in
+            let data = try scene.picture(options, task: task)
+            guard !task.isCancelled else { throw CancellationError() }
+            try finish(data)
+            return data
+        } done: { [weak self] result in
+            guard let self else { return }
+            pictureProgress = nil
+            switch result {
+            case .success(let data): done(data)
+            case .failure(let error): alert = "The picture could not be made. \(error.localizedDescription)"
+            }
+        }
+        Task { [weak self] in
+            while let self, pictureWork.isRunning {
+                pictureProgress = pictureWork.progress
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            ProcessInfo.processInfo.endActivity(activity)
+        }
+    }
+
+    func stopPicture() {
+        pictureWork.cancel()
+        pictureProgress = nil
     }
 
     // MARK: - export

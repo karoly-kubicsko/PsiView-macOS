@@ -22,7 +22,7 @@
 
 **Motion**: normal modes with arrows, chosen from the infrared spectrum; optimisations, scans, reaction paths and trajectories, played or stepped through along their energy profile.
 
-**Pictures** of any size and shape up to print resolution, with a transparent background if wanted. Geometries are exported as XYZ, orbitals and densities as cube files, surfaces as coloured OBJ meshes for Blender or MeshLab.
+**Pictures** as PNG, PDF and SVG, with or without a background. PDF and SVG files are drawings of areas, lines and letters, sharp at every size. *Ray (slow)* follows the light, as in PyMOL, with soft shadows. See [Pictures](#pictures). Geometries are exported as XYZ, orbitals and densities as cube files, surfaces as coloured OBJ meshes for Blender or MeshLab.
 
 **The hydrogen atom**, and any ion with one electron, with its exact orbitals up to n = 7.
 
@@ -70,7 +70,7 @@ sudo apt install ./psiview_*_amd64.deb
 For other systems with GTK 4.14 and libadwaita 1.5 there is an archive: unpack it and start `usr/bin/psiview` in it. To build ΨView, on Ubuntu 24.04 or any system with these libraries:
 
 ```bash
-sudo apt install cmake ninja-build g++ libgtk-4-dev libadwaita-1-dev libepoxy-dev
+sudo apt install cmake ninja-build g++ zlib1g-dev libgtk-4-dev libadwaita-1-dev libepoxy-dev
 ```
 
 ```bash
@@ -96,10 +96,24 @@ It needs OpenGL 3.3; without a graphics card it draws with the processor.
 | Save, copy a picture | <kbd>⌘S</kbd>, <kbd>⇧⌘C</kbd> / <kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> |
 | Sidebar, inspector | <kbd>⌃⌘S</kbd>, <kbd>⌥⌘I</kbd> / <kbd>F9</kbd>, <kbd>Shift</kbd>+<kbd>F9</kbd> |
 
+### Pictures
+
+*File ▸ Save Picture…* (<kbd>⌘S</kbd>) or the camera in the toolbar:
+
+| Format | Rendering | |
+|---|---|---|
+| PNG | Draw (fast) | by the graphics card, as on the screen |
+| PNG | Ray (slow) | follows the light: soft shadows, every translucent layer |
+| PDF, SVG | Vector | areas, lines and letters, sharp at every size; without soft shadows |
+| PDF, SVG | Ray (slow) | the ray-traced picture, with the labels as letters above it |
+
+*Transparent background* works with all of them. For a paper in LaTeX take PDF: the font is embedded, and `\includegraphics` takes the file as it is. In an SVG every atom and bond is a group with a name (`atom-C1`, `bond-C1-C2`), to be found in Inkscape or Illustrator. Some programs, PowerPoint among them, may not know the masks that make surfaces translucent in an SVG without a background: take PNG there, or an SVG with a background.
+
 On Linux pictures can also be drawn without a window, for scripts:
 
 ```bash
-psiview water.out --show LUMO --view y --size 2400x1800 --transparent --picture lumo.png
+psiview water.out --show LUMO --view y --size 2400x1800 --transparent --ray --picture lumo.png
+psiview water.out --show LUMO --view y --width 8.4 --transparent --picture lumo.pdf
 ```
 
 `psiview --help` lists the options.
@@ -111,7 +125,7 @@ The core is compared with [PySCF](https://pyscf.org) for closed and open shells,
 ## How it is built
 
 ```
-core/       C++17, no dependencies: files, chemistry, basis functions, potentials, surfaces, slices, camera, picking;
+core/       C++17 and zlib: files, chemistry, basis functions, potentials, surfaces, slices, camera, picking, pictures;
             the C interface for Swift is core/include/psiview_c.h
 macos/      SwiftUI and Metal (macos/project.yml for XcodeGen)
 linux/      GTK 4, libadwaita and OpenGL 3.3
@@ -120,6 +134,8 @@ assets/     the icon and the program that draws it
 ```
 
 Both applications draw the same lists of spheres, bars and meshes with the same shaders: they are written in GLSL (`linux/src/shaders.h`) and translated to Metal by `macos/tools/translate_shaders.py`. Atoms and bonds are ray-traced in the shaders and exact at any size; ambient occlusion follows McGuire, Mara and Luebke (2012); translucent surfaces are sorted by depth peeling; a picture at rest is averaged from a series, which smooths its edges and shadows. Potentials are evaluated analytically after McMurchie and Davidson (1978).
+
+A drawing for PDF or SVG is made from lines of sight: where neighbouring ones meet different things the edge between them is found by bisection, colours are cut into bands of 2/255 or so, and their outlines are fitted with Bézier curves (Schneider, 1990). The tests paint such drawings and compare them with the ray-traced picture.
 
 ```bash
 cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
@@ -131,4 +147,4 @@ The workflow [CI](../../actions/workflows/ci.yml) builds and tests everything fo
 
 ## Third-party software
 
-[JSON for Modern C++](https://github.com/nlohmann/json) by Niels Lohmann is part of the source (MIT licence, `third_party/nlohmann/LICENSE.MIT`). The Linux application uses GTK, libadwaita, Pango, cairo and libepoxy of the system.
+[JSON for Modern C++](https://github.com/nlohmann/json) by Niels Lohmann is part of the source (MIT licence, `third_party/nlohmann/LICENSE.MIT`), and a part of the font [Inter](https://github.com/rsms/inter) (SIL Open Font License, `third_party/inter/LICENSE.txt`) for the labels in pictures. The Linux application uses GTK, libadwaita, Pango, cairo and libepoxy of the system.

@@ -26,6 +26,7 @@ target_compile_definitions(psiview PRIVATE
 # ---- installation: the program, its examples, and what the desktop needs to know about it
 install(TARGETS psiview RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/examples DESTINATION ${CMAKE_INSTALL_DATADIR}/psiview)
+install(FILES ${PROJECT_SOURCE_DIR}/third_party/Licences.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/psiview)
 install(DIRECTORY data/icons/hicolor DESTINATION ${CMAKE_INSTALL_DATADIR}/icons)
 install(FILES data/org.psilab.PsiView.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/org.psilab.PsiView.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)

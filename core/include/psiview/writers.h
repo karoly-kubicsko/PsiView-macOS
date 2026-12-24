@@ -1,10 +1,11 @@
-// Writing geometries, volumes and surfaces.
+// Writing geometries, volumes, surfaces and pictures.
 #pragma once
 
 #include <string>
 #include <vector>
 
 #include "psiview/document.h"
+#include "psiview/drawing.h"
 #include "psiview/elements.h"
 #include "psiview/surface.h"
 
@@ -26,5 +27,15 @@ struct NamedMesh {
     Colour colour;
 };
 std::string write_obj(const std::vector<NamedMesh>& meshes, double paint_range = 0);
+
+// A PNG file; without an alpha channel where every pixel is opaque.
+std::string write_png(const Image& image, double dots_per_inch);
+// Drawings as files, `width` millimetres wide. SVG 1.1 with letters as text; PDF 1.4, which every version of TeX takes, with the
+// font in it.
+std::string write_svg(const Drawing& drawing, double width);
+std::string write_pdf(const Drawing& drawing, double width);
+// For files with binary parts
+std::string deflated(const std::string& data);
+std::string base64(const std::string& data);
 
 }  // namespace psiview

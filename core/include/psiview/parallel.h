@@ -11,12 +11,16 @@ namespace psiview {
 // and throw Cancelled.
 struct Task {
     std::atomic<bool> cancelled{false};
-    std::atomic<float> progress{0.0f};
+    mutable std::atomic<float> progress{0.0f};   // written by those who do the work
 };
 struct Cancelled {};
 
 inline void check(const Task* task) {
     if (task && task->cancelled.load(std::memory_order_relaxed)) throw Cancelled{};
+}
+
+inline void report(const Task* task, double progress) {
+    if (task) task->progress.store(static_cast<float>(progress), std::memory_order_relaxed);
 }
 
 int hardware_threads();

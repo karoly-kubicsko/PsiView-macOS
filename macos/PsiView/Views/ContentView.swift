@@ -64,8 +64,8 @@ struct ContentView: View {
             Button { FilePanels.open(in: model) } label: { Label("Open", systemImage: "folder") }
                 .help("Open a file (⌘O)")
             Button { model.showsPictureSheet = true } label: { Label("Save Picture", systemImage: "camera") }
-                .help("Save a picture (⌘S)")
-                .disabled(model.isWelcome)
+                .help("Save a picture as PNG, PDF or SVG (⌘S)")
+                .disabled(!model.canMakePicture)
             Menu {
                 Button("Reset View") { model.resetView() }
                 Divider()

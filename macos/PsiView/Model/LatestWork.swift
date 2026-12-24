@@ -10,6 +10,8 @@ import Foundation
 final class LatestWork {
     private var task: CoreTask?
     var isRunning: Bool { task != nil }
+    /// How far a picture has got, from 0 to 1.
+    var progress: Double { task?.progress ?? 0 }
 
     /// `body` runs in the background, `done` on the main actor unless the work was stopped in the meantime.
     func run<Value: Sendable>(_ body: @escaping @Sendable (CoreTask) throws -> Value, done: @escaping @MainActor (Result<Value, any Error>) -> Void) {

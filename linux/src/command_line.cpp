@@ -1,16 +1,17 @@
 #include "command_line.h"
 
-#include <cairo.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <stdexcept>
 
 #include "gl_renderer.h"
 #include "off_screen.h"
+#include "psiview/export.h"
 #include "psiview/readers.h"
 #include "psiview/text.h"
+#include "psiview/writers.h"
 
 using namespace psiview;
 
@@ -18,7 +19,7 @@ const char* const kUsage =
     "ΨView – molecules and orbitals in 3D\n"
     "\n"
     "  psiview [FILE ...]                     open files in windows\n"
-    "  psiview FILE --picture OUT.png ...     draw a picture without a window\n"
+    "  psiview FILE --picture OUT ...         draw a picture without a window: a .png, .pdf or .svg file\n"
     "\n"
     "What is shown:\n"
     "  --show NAME          an orbital (HOMO, LUMO, HOMO-1, LUMO+2, or its number), density, spin, potential, none\n"
@@ -39,8 +40,10 @@ const char* const kUsage =
     "  --view AXIS          along x, y, z, -x, -y or -z\n"
     "  --turn DEG  --tilt DEG  --zoom X\n"
     "The picture:\n"
-    "  --size WxH           in pixels (default 1600x1200)\n"
+    "  --size WxH           in pixels (default 1600x1200); of PDF and SVG the shape\n"
+    "  --width CM           of PDF and SVG on paper, in centimetres (default 17.4)\n"
     "  --transparent        without a background\n"
+    "  --ray                follow the light: slow, with real shadows; in PDF and SVG instead of a drawing\n"
     "\n"
     "  --help  --version\n";
 
@@ -89,6 +92,8 @@ Options read_command_line(int argc, char** argv) {
                 if (std::sscanf(v.c_str(), "%dx%d", &o.width, &o.height) != 2 || o.width < 16 || o.height < 16 || o.width > 16384 || o.height > 16384)
                     throw std::invalid_argument("--size: “" + v + "” is not a size such as 1600x1200");
             } else if (a == "--transparent") o.transparent = true;
+            else if (a == "--ray") o.ray = true;
+            else if (a == "--width") o.centimetres = number(1, 500);
             else if (a == "--show") o.show = value();
             else if (a == "--set") o.set = value();
             else if (a == "--isovalue") o.isovalue = number(1e-9, 1e6);
@@ -161,24 +166,11 @@ std::optional<FieldChoice> find_field(const Document& d, const std::string& want
     return FieldChoice{FieldKind::orbital, s, std::max(homo, 0)};
 }
 
-bool write_png(const Image& im, const std::string& path) {
-    cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, im.width, im.height);
-    if (cairo_surface_status(s) != CAIRO_STATUS_SUCCESS) return false;
-    cairo_surface_flush(s);
-    unsigned char* data = cairo_image_surface_get_data(s);
-    const int stride = cairo_image_surface_get_stride(s);
-    for (int y = 0; y < im.height; ++y) {
-        auto* row = reinterpret_cast<std::uint32_t*>(data + y * stride);
-        const std::uint8_t* p = &im.rgba[static_cast<std::size_t>(y) * static_cast<std::size_t>(im.width) * 4];
-        for (int x = 0; x < im.width; ++x, p += 4) {
-            const std::uint32_t a = p[3];
-            row[x] = a << 24 | (p[0] * a + 127) / 255 << 16 | (p[1] * a + 127) / 255 << 8 | (p[2] * a + 127) / 255;
-        }
-    }
-    cairo_surface_mark_dirty(s);
-    const bool good = cairo_surface_write_to_png(s, path.c_str()) == CAIRO_STATUS_SUCCESS;
-    cairo_surface_destroy(s);
-    return good;
+void write_file(const std::string& content, const std::string& path) {
+    std::ofstream out(path, std::ios::binary);
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    out.close();
+    if (!out) throw std::runtime_error("“" + path + "” cannot be written");
 }
 
 int make_picture(const Options& o) {
@@ -241,9 +233,20 @@ int make_picture(const Options& o) {
         }
         if (o.turn != 0 || o.tilt != 0) v.turn(o.turn * kPi / 180, o.tilt * kPi / 180);
         if (o.zoom != 1) v.zoom(o.zoom);
+        PictureOptions p;
+        const std::string name = lower(o.picture);
+        p.format = ends_with(name, ".pdf") ? PictureFormat::pdf : (ends_with(name, ".svg") ? PictureFormat::svg : PictureFormat::png);
+        p.ray = o.ray;
+        p.width = o.width;
+        p.height = o.height;
+        if (o.centimetres > 0) p.millimetres = 10 * o.centimetres;
+        if (o.ray || p.format != PictureFormat::png) {
+            write_file(export_picture(freeze(v, static_cast<double>(o.width) / o.height, o.transparent), p), o.picture);
+            return 0;
+        }
         const OffScreen context;
         GLRenderer renderer;
-        if (!write_png(renderer.picture(v, o.width, o.height, o.transparent, renderer.software() ? 16 : 48), o.picture)) throw std::runtime_error("“" + o.picture + "” cannot be written");
+        write_file(write_png(renderer.picture(v, o.width, o.height, o.transparent, renderer.software() ? 16 : 48), p.dots_per_inch), o.picture);
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "psiview: %s\n", e.what());

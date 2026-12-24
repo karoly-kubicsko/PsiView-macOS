@@ -156,6 +156,19 @@ std::string format(const char* f, ...) {
     return s;
 }
 
+void put_hundredths(std::string& out, long x) {
+    if (x < 0) {
+        out += '-';
+        x = -x;
+    }
+    const long whole = x / 100, part = x % 100;
+    if (whole > 0 || part == 0) out += std::to_string(whole);
+    if (part == 0) return;
+    out += '.';
+    out += static_cast<char>('0' + part / 10);
+    if (part % 10) out += static_cast<char>('0' + part % 10);
+}
+
 std::string pretty(double x, int decimals) {
     std::string s = format("%.*f", decimals, x);
     if (s[0] == '-') {

@@ -14,8 +14,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "2"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     SWIFT_VERSION: "6.0"
     SWIFT_APPROACHABLE_CONCURRENCY: YES
@@ -51,6 +51,9 @@ targets:
       - path: ../core/include
         name: CoreHeaders
         buildPhase: none
+      # Contents/Resources/Licences.txt
+      - path: ../third_party/Licences.txt
+        buildPhase: resources
       # Contents/Resources/examples
       - path: ../examples
         type: folder
@@ -146,6 +149,7 @@ targets:
         CLANG_CXX_LANGUAGE_STANDARD: c++17
         CLANG_CXX_LIBRARY: libc++
         SYSTEM_HEADER_SEARCH_PATHS: "$(SRCROOT)/../third_party"
+        OTHER_LDFLAGS: "-lz"   # PNG and PDF files are compressed with the zlib of the system
         GCC_PREPROCESSOR_DEFINITIONS: '$(inherited) PSIVIEW_VERSION=\"$(MARKETING_VERSION)\"'
       configs:
         Release:

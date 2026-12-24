@@ -14,8 +14,6 @@ namespace {
 inline std::size_t idx(int i) { return static_cast<std::size_t>(i); }
 constexpr double kToBohr = 1.0 / kBohrInAngstrom;
 
-double linear(double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); }
-
 void put(float* out, const Vec3& v) {
     out[0] = static_cast<float>(v.x);
     out[1] = static_cast<float>(v.y);
@@ -714,8 +712,11 @@ void Viewer::update() {
     cylinders_.clear();
     vertices_.clear();
     halos_.clear();
+    sphere_atoms_.clear();
+    cylinder_bonds_.clear();
     if (!doc_) return;
     const std::vector<int> atoms = visible_atoms();
+    sphere_atoms_ = atoms;
     std::vector<char> visible(doc_->atoms.size(), 0);
     for (int i : atoms) visible[idx(i)] = 1;
     const bool sticks = style_.representation == Representation::sticks, lines = style_.representation == Representation::lines;
@@ -742,6 +743,7 @@ void Viewer::update() {
         const Vec3 view = camera_.state.rotation.conjugate().rotate({0, 0, 1});
         const double full = (sticks ? 0.20 : (lines ? 0.035 : 0.11)) * style_.bond_scale * kToBohr;
         for (std::size_t k = 0; k < doc_->bonds.size(); ++k) {
+            cylinder_bonds_.resize(cylinders_.size(), static_cast<int>(k) - 1);   // the bars of the bond before
             const Bond& bond = doc_->bonds[k];
             if (!visible[idx(bond.a)] || !visible[idx(bond.b)]) continue;
             const Vec3 a = shown_[idx(bond.a)], b = shown_[idx(bond.b)];
@@ -793,6 +795,7 @@ void Viewer::update() {
             }
         }
     }
+    cylinder_bonds_.resize(cylinders_.size(), static_cast<int>(doc_->bonds.size()) - 1);
     // ---- the arrows of a normal mode, to the turning points
     if (mode_ >= 0 && arrows_) {
         const NormalMode& m = doc_->vibrations.modes[idx(mode_)];
@@ -805,6 +808,7 @@ void Viewer::update() {
             add_arrow(start, start + u * std::max(1.6 * l, 0.45));
         }
     }
+    cylinder_bonds_.resize(cylinders_.size(), -2);
     // ---- picked atoms and measurements
     const auto halo = [&](int i, const Colour& c, double alpha) {
         if (idx(i) >= shown_.size()) return;
@@ -821,6 +825,7 @@ void Viewer::update() {
     };
     dashes(selection_);
     for (const auto& m : kept_) dashes(m);
+    cylinder_bonds_.resize(cylinders_.size(), -1);
     // ---- surface and slice only where they were calculated
     const bool there = at_calculation();
     if (there && layers_.empty() && surface_) set_layers();
@@ -1047,9 +1052,9 @@ pv_uniforms Viewer::uniforms(double w, double h, bool zero_to_one, int picture, 
             break;
     }
     const auto background = [&](float* out, const Tone& t) {
-        out[0] = static_cast<float>(linear(t.r));
-        out[1] = static_cast<float>(linear(t.g));
-        out[2] = static_cast<float>(linear(t.b));
+        out[0] = static_cast<float>(light_from_srgb(t.r));
+        out[1] = static_cast<float>(light_from_srgb(t.g));
+        out[2] = static_cast<float>(light_from_srgb(t.b));
         out[3] = transparent ? 0.0f : 1.0f;
     };
     background(u.background_top, top);

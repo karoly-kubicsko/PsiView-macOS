@@ -17,6 +17,11 @@ void shift_of(const Viewport& v, double& x, double& y) {
 
 }  // namespace
 
+Viewport picture_view(const Viewport& v, double shape) {
+    const double wide = v.free_width(), high = v.free_height(), more = 0.5 * (wide / shape - high);
+    return shape * high >= wide ? Viewport{shape * high, high} : Viewport{wide, wide / shape, 0, more, 0, more};
+}
+
 double Camera::scale(const Viewport& v) const { return 2 * state.distance * half_tangent() / v.free_height(); }
 
 Vec3 Camera::on_ball(double x, double y, const Viewport& v) const {
