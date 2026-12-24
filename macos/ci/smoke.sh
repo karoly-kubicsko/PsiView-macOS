@@ -92,15 +92,27 @@ show 05-water-lumo-slice "-example water -show LUMO -slice YES" "Orbital 6 (LUMO
 press "Save Picture"
 check 06-picture-sheet "Format" "PNG" "PDF" "SVG" "Rendering" "Ray (slow)" "Shape" "Size" "Transparent background" "Copy" "Save…" "4K – "
 
+panel_is_open() { "$UI" text 2> /dev/null | grep -qxF "Save As:"; }
 # save NAME EXTENSION: what the sheet is set to, through the save panel of the system, which gives the sandboxed application the
 # right to write. The file goes to OUTPUT_FOLDER/NAME.EXTENSION.
 save() {
-    local saved="" before
+    local saved=""
     touch "$WORK/before"
     press "Save…"
-    sleep 4
+    # the panel comes when the picture is made, which takes long on a machine without a graphics card
+    for _ in $(seq 180); do panel_is_open && break; sleep 0.5; done
+    if ! panel_is_open; then
+        picture "$1-panel"
+        fail "$1: no save panel"
+        return 1
+    fi
+    sleep 1
     picture "$1-panel"
-    "$UI" press "Save" 2> /dev/null || osascript -e 'tell application "System Events" to keystroke return'
+    for _ in $(seq 5); do
+        "$UI" press "Save" 2> /dev/null || osascript -e 'tell application "System Events" to keystroke return'
+        sleep 2
+        panel_is_open || break
+    done
     for k in $(seq 240); do
         [ "$k" = 2 ] && picture "$1-working"
         saved="$(find ~ -maxdepth 3 -name "water*.$2" -newer "$WORK/before" -size +8k 2> /dev/null | head -n 1)"
