@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/icon/AppIcon-1024.png" width="160" alt="Icon of ΨView"></p>
+<p align="center"><img src="assets/icon/AppIcon-1024.png" width="256" alt="Icon of ΨView"></p>
 
 <h1 align="center">ΨView</h1>
 
